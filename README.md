@@ -14,6 +14,14 @@ It has no account, no subscription and no network calls. All data stays in
 
 Menu-bar pill (running, stopped, break): ![Menu bar pill](docs/screenshots/menubar-pill.png)
 
+## Install
+
+Download `OpenDoro-<version>.dmg` from the [latest release](https://github.com/thisguybikash/OpenDoro/releases/latest),
+open it and drag OpenDoro to Applications.
+
+The app isn't notarized, so macOS blocks the first launch. Open **System Settings → Privacy & Security**,
+scroll down and click **Open Anyway** next to the OpenDoro message.
+
 ## Build and run
 
 ```bash
@@ -21,11 +29,26 @@ Menu-bar pill (running, stopped, break): ![Menu bar pill](docs/screenshots/menub
 open build/OpenDoro.app
 ```
 
+To package a DMG locally (`build/OpenDoro.dmg`):
+
+```bash
+./build-dmg.sh
+```
+
 Checks:
 
 ```bash
 swift run OpenDoro --self-test               # timer math, cycle order, streak rules, URL matching
 swift run OpenDoro --snapshot /tmp/od-snaps  # drives a real cycle and renders every screen
+```
+
+## Releasing
+
+Push a version tag and GitHub Actions builds the DMG and publishes a release with it attached:
+
+```bash
+git tag v2.1
+git push origin v2.1
 ```
 
 ## Features
@@ -63,7 +86,7 @@ Not included, because these need Apple developer signing or other platforms: iCl
 ## Requirements
 
 macOS 14 or later and the Swift command line tools (`xcode-select --install`). Xcode isn't needed.
-The build is ad-hoc signed, so on first launch you may need to right-click the app and choose **Open**.
+The build is ad-hoc signed, so on first launch you need to allow it in **System Settings → Privacy & Security**.
 
 ## License
 
