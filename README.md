@@ -44,12 +44,16 @@ swift run OpenDoro --snapshot /tmp/od-snaps  # drives a real cycle and renders e
 
 ## Releasing
 
-Push a version tag and GitHub Actions builds the DMG and publishes a release with it attached:
+Publish from your Mac with one command. It checks that `main` is clean and pushed, runs the self-test,
+builds `OpenDoro-<version>.dmg` and creates the GitHub release with the DMG attached:
 
 ```bash
-git tag v2.1
-git push origin v2.1
+./release.sh 2.1              # publishes v2.1
+./release.sh 2.1 --dry-run    # every check and the DMG build, without publishing
 ```
+
+Pushing a tag (`git tag v2.1 && git push origin v2.1`) also works: GitHub Actions builds the DMG on a Mac
+runner and publishes the release. Mac runners can queue for a long time, so `release.sh` is the faster path.
 
 ## Features
 

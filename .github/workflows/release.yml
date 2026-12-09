@@ -1,5 +1,6 @@
 # Push a tag like v2.1 and this builds OpenDoro.dmg on a Mac runner
 # and publishes it as a GitHub Release with the DMG attached.
+# If the release already exists (published with ./release.sh), the Mac build is skipped.
 name: Release
 
 on:
@@ -10,10 +11,30 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release ${{ github.ref_name }} is already published; skipping the build."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Run self-test
         run: swift run OpenDoro --self-test
@@ -21,9 +42,9 @@ jobs:
       - name: Build DMG
         env:
           VERSION: ${{ github.ref_name }}
-          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           export VERSION="${VERSION#v}"
+          export BUILD_NUMBER="$(git rev-list --count HEAD)"
           ./build-dmg.sh
           mv build/OpenDoro.dmg "build/OpenDoro-${VERSION}.dmg"
 
