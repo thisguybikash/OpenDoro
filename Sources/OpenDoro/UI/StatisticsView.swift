@@ -1,0 +1,417 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class StatsState: ObservableObject {
+    @Published var period: StatPeriod = .week
+    @Published var anchor = Date()
+    @Published var unit: StatUnit = .count
+    @Published var tagFilter: UUID?? = nil   // nil = all tags; .some(nil) = untagged
+    @Published var showIncomplete = false
+    @Published var page: Page = .overview
+    @Published var confirmReset = false
+    enum Page: Equatable { case overview, sessions, detail(UUID), add }
+}
+
+/// Statistics in Flow's layout: back arrow, D/W/M/Y segments, "‹ range – N Flows ›",
+/// capsule bars, streak card and calendar, then the session list.
+struct StatisticsView: View {
+    @ObservedObject var c: TimerController
+    var onBack: (() -> Void)?
+    @StateObject private var s = StatsState()
+
+    var body: some View {
+        Group {
+            switch s.page {
+            case .overview: overview
+            case .sessions: SessionsListPage(c: c, s: s)
+            case .detail(let id): SessionDetailPage(c: c, s: s, id: id)
+            case .add: AddSessionPage(c: c, s: s)
+            }
+        }
+        .tint(Theme.accent)
+        .alert("Reset Statistics?", isPresented: $s.confirmReset) {
+            Button("Reset", role: .destructive) { c.resetStatistics() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("All recorded sessions will be deleted. This can't be undone.") }
+    }
+
+    private var filtered: [SessionRecord] {
+        c.records.filter { r in
+            guard r.phase == .flow, r.completed else { return false }
+            if let f = s.tagFilter { return r.tagID == f }
+            return true
+        }
+    }
+
+    private var overview: some View {
+        let iv = StatsMath.interval(s.period, containing: s.anchor)
+        let inRange = filtered.filter { iv.contains($0.endedAt) }
+        let buckets = StatsMath.buckets(inRange, s.period, s.anchor, unit: s.unit)
+        let total = inRange.count
+        let minutes = inRange.reduce(0) { $0 + $1.focusedSeconds } / 60
+
+        return VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("", selection: $s.period) {
+                        ForEach(StatPeriod.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+
+                    HStack {
+                        Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: -1) } label: { Image(systemName: "chevron.left") }
+                            .buttonStyle(.plain)
+                        Spacer()
+                        VStack(spacing: 2) {
+                            Text(StatsMath.rangeLabel(s.period, s.anchor)).font(.system(size: 13, weight: .semibold))
+                            Text(s.unit == .count ? "\(total) \(total == 1 ? "Flow" : "Flows")" : formatMinutes(minutes * 60))
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: 1) } label: { Image(systemName: "chevron.right") }
+                            .buttonStyle(.plain)
+                            .disabled(iv.end > Date())
+                            .opacity(iv.end > Date() ? 0.3 : 1)
+                    }
+                    .foregroundStyle(Theme.accent)
+
+                    chart(buckets)
+                        .frame(height: 180)
+
+                    HStack {
+                        Picker("", selection: $s.unit) { ForEach(StatUnit.allCases) { Text($0.title).tag($0) } }
+                            .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+                        Spacer()
+                        tagPicker
+                    }
+
+                    HStack(spacing: 10) {
+                        statTile("Flows", "\(total)")
+                        statTile("Focused", formatMinutes(minutes * 60))
+                        statTile("Avg / day", avgPerDay(inRange, iv))
+                    }
+
+                    streakCard
+
+                    SettingsSection(title: "Sessions") {
+                        StandardRow(title: "All Sessions", value: "\(c.records.count)", systemImage: "list.bullet") { s.page = .sessions }
+                        StandardRow(title: "Add Session", systemImage: "plus") { s.page = .add }
+                    }
+
+                    SettingsSection(title: "Data") {
+                        StandardRow(title: "Export as CSV…", systemImage: "tablecells", chevron: false) { export(csv: true) }
+                        StandardRow(title: "Export as Text…", systemImage: "doc.plaintext", chevron: false) { export(csv: false) }
+                        StandardRow(title: "Reset Statistics", chevron: false, role: .destructive) { s.confirmReset = true }
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var header: some View {
+        ZStack {
+            Text("Statistics").font(.system(size: 13, weight: .semibold))
+            HStack {
+                if let onBack {
+                    Button(action: onBack) { Image(systemName: "arrow.left").font(.system(size: 13, weight: .semibold)) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.accent).help("Back")
+                }
+                Spacer()
+                Button { s.anchor = Date() } label: { Text("Today").font(.system(size: 12, weight: .medium)) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.leading, onBack == nil ? 0 : 60)
+        .frame(height: 40)
+    }
+
+    private func chart(_ buckets: [ChartBucket]) -> some View {
+        let maxV = max(1, buckets.map(\.value).max() ?? 1)
+        let labelEvery = buckets.count > 24 ? 5 : (buckets.count > 12 ? 3 : 1)
+        let thin = buckets.count > 12
+        return VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: thin ? 3 : 8) {
+                ForEach(buckets) { b in
+                    GeometryReader { g in
+                        let w = min(g.size.width, thin ? 8 : 22)
+                        ZStack(alignment: .bottom) {
+                            Capsule().fill(Theme.accent.opacity(0.12)).frame(width: w)
+                            if b.value > 0 {
+                                Capsule().fill(Theme.accent)
+                                    .frame(width: w, height: max(w, g.size.height * b.value / maxV))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .help(s.unit == .count ? "\(b.label): \(Int(b.value))" : "\(b.label): \(Int(b.value)) min")
+                }
+            }
+            HStack(spacing: thin ? 3 : 8) {
+                ForEach(buckets) { b in
+                    Text(b.id % labelEvery == 0 ? b.label : " ")
+                        .font(.system(size: 9)).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private var tagPicker: some View {
+        Menu {
+            Button("All Tags") { s.tagFilter = nil }
+            Button("Untagged") { s.tagFilter = .some(nil) }
+            Divider()
+            ForEach(c.tags) { t in Button(t.title) { s.tagFilter = .some(t.id) } }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "tag")
+                Text(tagFilterTitle)
+            }.font(.system(size: 12))
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+    }
+
+    private var tagFilterTitle: String {
+        switch s.tagFilter {
+        case .none: return "All Tags"
+        case .some(.none): return "Untagged"
+        case .some(.some(let id)): return c.tags.first { $0.id == id }?.title ?? "Tag"
+        }
+    }
+
+    private func statTile(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+    }
+
+    private func avgPerDay(_ rs: [SessionRecord], _ iv: DateInterval) -> String {
+        let end = min(iv.end, Date())
+        let days = max(1, Int(ceil(end.timeIntervalSince(iv.start) / 86_400)))
+        return String(format: "%.1f", Double(rs.count) / Double(days))
+    }
+
+    private var streakCard: some View {
+        let days = c.records.filter { $0.phase == .flow && $0.completed }.map(\.endedAt)
+        let st = Streaks.compute(days: days)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CURRENT STREAK").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "flame.fill").foregroundStyle(st.current > 0 ? Color.orange : Color.secondary)
+                        Text("\(st.current) \(st.current == 1 ? "day" : "days")").font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("MAX STREAK").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                    Text("\(st.max) \(st.max == 1 ? "day" : "days")").font(.system(size: 18, weight: .semibold))
+                }
+            }
+            StreakCalendar(days: Set(days.map { StatsMath.cal.startOfDay(for: $0) }))
+            Text("Complete at least one Flow every three days to keep your streak.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+    }
+
+    private func export(csv: Bool) {
+        let p = NSSavePanel()
+        p.nameFieldStringValue = "OpenDoro Sessions." + (csv ? "csv" : "txt")
+        p.allowedContentTypes = [csv ? .commaSeparatedText : .plainText]
+        guard p.runModal() == .OK, let url = p.url else { return }
+        let body = csv ? StatsMath.csv(c.records, tags: c.tags) : StatsMath.text(c.records, tags: c.tags)
+        do { try body.write(to: url, atomically: true, encoding: .utf8) } catch { c.lastError = error.localizedDescription }
+    }
+}
+
+/// Last 15 weeks as a GitHub-style grid of days with a completed Flow.
+struct StreakCalendar: View {
+    let days: Set<Date>
+    var body: some View {
+        let cal = StatsMath.cal
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: Date())!.start
+        let start = cal.date(byAdding: .weekOfYear, value: -14, to: thisWeek)!
+        let today = cal.startOfDay(for: Date())
+        HStack(spacing: 3) {
+            ForEach(0..<15, id: \.self) { w in
+                VStack(spacing: 3) {
+                    ForEach(0..<7, id: \.self) { d in
+                        let date = cal.date(byAdding: .day, value: w * 7 + d, to: start)!
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(date > today ? Color.clear : (days.contains(date) ? Theme.accent : Theme.accent.opacity(0.12)))
+                            .frame(width: 13, height: 13)
+                            .overlay(RoundedRectangle(cornerRadius: 2.5).strokeBorder(date == today ? Theme.accent : .clear, lineWidth: 1))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Sessions
+
+enum Fmt {
+    static let day: DateFormatter = { let f = DateFormatter(); f.dateStyle = .full; return f }()
+    static let time: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; return f }()
+    static let dateTime: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short; return f }()
+}
+
+struct SessionsListPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var s: StatsState
+
+    var body: some View {
+        let list = c.records.filter { s.showIncomplete || $0.completed }.sorted { $0.startedAt > $1.startedAt }
+        let groups = Dictionary(grouping: list) { StatsMath.cal.startOfDay(for: $0.startedAt) }
+        let df = Fmt.day, tf = Fmt.time
+        return DetailPage(title: "All Sessions", onBack: { s.page = .overview }) {
+            SettingsSection {
+                ToggleRow(title: "Show Incomplete Sessions", isOn: $s.showIncomplete)
+            }
+            if list.isEmpty {
+                Text("No sessions yet. Completed Flows and breaks appear here.").foregroundStyle(.secondary).font(.system(size: 12))
+            }
+            ForEach(groups.keys.sorted(by: >), id: \.self) { day in
+                SettingsSection(title: df.string(from: day)) {
+                    ForEach(groups[day]!) { r in
+                        Button { s.page = .detail(r.id) } label: {
+                            HStack(spacing: 10) {
+                                Circle().fill(c.tags.first { $0.id == r.tagID }?.color ?? Theme.color(for: r.phase).opacity(r.phase.isBreak ? 0.5 : 1))
+                                    .frame(width: 8, height: 8)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(r.title).font(.system(size: 13)).foregroundStyle(r.completed ? Color.primary : Color.secondary)
+                                    Text("\(tf.string(from: r.startedAt))–\(tf.string(from: r.endedAt))\(r.completed ? "" : " · incomplete")")
+                                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(formatMinutes(r.focusedSeconds)).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SessionDetailPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var s: StatsState
+    let id: UUID
+    @StateObject private var confirm = Local(false)
+
+    var body: some View {
+        let f = Fmt.dateTime, tf = Fmt.time
+        return DetailPage(title: "Session", onBack: { s.page = .sessions }) {
+            if let r = c.records.first(where: { $0.id == id }) {
+                SettingsSection {
+                    TextFieldWithTitleRow(title: "Title", placeholder: "Title", text: Binding(
+                        get: { r.title }, set: { v in var u = r; u.title = v; c.updateRecord(u) }))
+                    SelectionRow(title: "Tag", selection: Binding(get: { r.tagID }, set: { v in var u = r; u.tagID = v; c.updateRecord(u) }),
+                                 options: [nil] + c.tags.map { Optional($0.id) }) { id in c.tags.first { $0.id == id }?.title ?? "None" }
+                }
+                SettingsSection(title: "Details") {
+                    info("Type", r.phase.title)
+                    info("Started", f.string(from: r.startedAt))
+                    info("Stopped", f.string(from: r.endedAt))
+                    info("Duration", formatMinutes(r.focusedSeconds))
+                    info("Duration With Interruptions", formatMinutes(r.durationWithInterruptions))
+                    info("Completed", r.completed ? "Yes" : "No")
+                }
+                if !r.interruptions.isEmpty {
+                    SettingsSection(title: "Interruptions (\(r.interruptions.count))") {
+                        ForEach(Array(r.interruptions.enumerated()), id: \.offset) { _, i in
+                            info("Stopped \(tf.string(from: i.stoppedAt))", resumedText(i))
+                        }
+                    }
+                }
+                SettingsSection {
+                    StandardRow(title: "Delete Session", chevron: false, role: .destructive) { confirm.value = true }
+                }
+                .alert("Delete this session?", isPresented: $confirm.value) {
+                    Button("Delete", role: .destructive) { c.deleteRecord(id); s.page = .sessions }
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("This can't be undone.") }
+            } else {
+                Text("This session no longer exists.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func resumedText(_ i: Interruption) -> String {
+        guard let r = i.resumedAt else { return "—" }
+        let mins = formatMinutes(r.timeIntervalSince(i.stoppedAt))
+        return "Resumed " + Fmt.time.string(from: r) + " · " + mins
+    }
+
+    private func info(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).font(.system(size: 13))
+            Spacer()
+            Text(v).font(.system(size: 13)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12).frame(minHeight: 36)
+    }
+}
+
+@MainActor
+final class NewSession: ObservableObject {
+    @Published var title = ""
+    @Published var tagID: UUID?
+    @Published var start = Date().addingTimeInterval(-25 * 60)
+    @Published var minutes = 25
+}
+
+struct AddSessionPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var s: StatsState
+    @StateObject private var n = NewSession()
+
+    var body: some View {
+        DetailPage(title: "Add Session", onBack: { s.page = .overview }) {
+            SettingsSection(footer: "Add a Flow you completed without the timer. It counts toward statistics and streaks.") {
+                TextFieldWithTitleRow(title: "Title", placeholder: "Flow", text: $n.title)
+                SelectionRow(title: "Tag", selection: $n.tagID, options: [nil] + c.tags.map { Optional($0.id) }) { id in
+                    c.tags.first { $0.id == id }?.title ?? "None"
+                }
+                HStack {
+                    Text("Started").font(.system(size: 13)); Spacer()
+                    DatePicker("", selection: $n.start, in: ...Date()).labelsHidden()
+                }.padding(.horizontal, 12).frame(minHeight: 40)
+                HStack {
+                    Text("Duration").font(.system(size: 13)); Spacer()
+                    Stepper("\(n.minutes) min", value: $n.minutes, in: 1...240)
+                }.padding(.horizontal, 12).frame(minHeight: 40)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { s.page = .overview }
+                Button("Add") {
+                    let secs = TimeInterval(n.minutes * 60)
+                    let t = n.title.trimmingCharacters(in: .whitespaces)
+                    c.addRecord(SessionRecord(phase: .flow, title: t.isEmpty ? "Flow" : t, tagID: n.tagID, startedAt: n.start,
+                                              endedAt: n.start.addingTimeInterval(secs), plannedSeconds: secs, focusedSeconds: secs, completed: true))
+                    s.page = .overview
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+}

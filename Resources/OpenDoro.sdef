@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="OpenDoro Terminology">
+  <suite name="OpenDoro Suite" code="ODro" description="Control the OpenDoro focus timer.">
+    <command name="start" code="ODroStrt" description="Start or resume the timer."><cocoa class="ODStartCommand"/></command>
+    <command name="stop" code="ODroStop" description="Stop (pause) the timer, keeping the remaining time."><cocoa class="ODStopCommand"/></command>
+    <command name="skip" code="ODroSkip" description="Skip the current session or break."><cocoa class="ODSkipCommand"/></command>
+    <command name="previous" code="ODroPrev" description="Go to the previous session."><cocoa class="ODPreviousCommand"/></command>
+    <command name="reset" code="ODroRset" description="Restart the cycle."><cocoa class="ODResetCommand"/></command>
+    <command name="show" code="ODroShow" description="Show the timer window."><cocoa class="ODShowCommand"/></command>
+    <command name="hide" code="ODroHide" description="Hide the timer window."><cocoa class="ODHideCommand"/></command>
+    <command name="getPhase" code="ODroGPha" description="flow, short break or long break.">
+      <cocoa class="ODGetPhaseCommand"/><result type="text"/>
+    </command>
+    <command name="getState" code="ODroGSta" description="pending, running or paused.">
+      <cocoa class="ODGetStateCommand"/><result type="text"/>
+    </command>
+    <command name="getTime" code="ODroGTim" description="Remaining time as mm:ss.">
+      <cocoa class="ODGetTimeCommand"/><result type="text"/>
+    </command>
+    <command name="getTimerStatus" code="ODroGTst" description="Phase, state, remaining time and cycle position as one line.">
+      <cocoa class="ODGetTimerStatusCommand"/><result type="text"/>
+    </command>
+    <command name="setTitle" code="ODroSTtl" description="Set the session title.">
+      <cocoa class="ODSetTitleCommand"/>
+      <direct-parameter type="text" description="The new title."/>
+    </command>
+    <command name="getTitle" code="ODroGTtl" description="The session title.">
+      <cocoa class="ODGetTitleCommand"/><result type="text"/>
+    </command>
+    <command name="setDuration" code="ODroSDur" description="Set a duration in minutes (1–90).">
+      <cocoa class="ODSetDurationCommand"/>
+      <direct-parameter type="integer" description="Minutes."/>
+      <parameter name="for" code="fPha" type="text" optional="yes" description="flow, short break or long break (default: current phase).">
+        <cocoa key="phase"/>
+      </parameter>
+    </command>
+    <command name="getDuration" code="ODroGDur" description="Duration in minutes of the current phase.">
+      <cocoa class="ODGetDurationCommand"/><result type="integer"/>
+    </command>
+    <command name="setTag" code="ODroSTag" description="Select a tag by title (empty text clears it).">
+      <cocoa class="ODSetTagCommand"/>
+      <direct-parameter type="text" description="Tag title."/>
+    </command>
+    <command name="getTag" code="ODroGTag" description="Title of the selected tag.">
+      <cocoa class="ODGetTagCommand"/><result type="text"/>
+    </command>
+    <command name="getAllTags" code="ODroGAlT" description="Titles of all tags.">
+      <cocoa class="ODGetAllTagsCommand"/><result><type type="text" list="yes"/></result>
+    </command>
+  </suite>
+</dictionary>

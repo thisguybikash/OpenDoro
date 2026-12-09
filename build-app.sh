@@ -1,0 +1,46 @@
+#!/bin/zsh
+# Build OpenDoro.app (release) into ./build without Xcode — Swift command line tools are enough.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+swift build -c release
+BIN="$(swift build -c release --show-bin-path)/OpenDoro"
+
+APP=build/OpenDoro.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN" "$APP/Contents/MacOS/OpenDoro"
+cp Resources/OpenDoro.sdef "$APP/Contents/Resources/OpenDoro.sdef"
+
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>OpenDoro</string>
+  <key>CFBundleDisplayName</key><string>OpenDoro</string>
+  <key>CFBundleIdentifier</key><string>local.opendoro.app</string>
+  <key>CFBundleExecutable</key><string>OpenDoro</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleScriptEnabled</key><true/>
+  <key>OSAScriptingDefinition</key><string>OpenDoro.sdef</string>
+  <key>NSAppleEventsUsageDescription</key><string>OpenDoro controls your browser's tabs to block websites during a Flow session.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>OpenDoro adds completed Flow sessions to the calendar you choose.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>OpenDoro</string>
+      <key>CFBundleURLSchemes</key><array><string>opendoro</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - "$APP"
+echo "Built $PWD/$APP"
