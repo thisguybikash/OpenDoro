@@ -8,11 +8,12 @@ blocking across eight browsers, and AppleScript/URL automation.
 It has no account, no subscription and no network calls. All data stays in
 `~/Library/Application Support/OpenDoro/`.
 
-| Timer | Settings | Statistics |
+| Timer | Statistics | Settings |
 |---|---|---|
-| ![Timer](docs/screenshots/timer.png) | ![Settings](docs/screenshots/settings.png) | ![Statistics](docs/screenshots/statistics.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/timer-dark.png"><img src="docs/screenshots/timer.png" alt="Timer"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png"><img src="docs/screenshots/statistics.png" alt="Statistics"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings.png" alt="Settings"></picture> |
 
-Menu-bar pill (running, stopped, break): ![Menu bar pill](docs/screenshots/menubar-pill.png)
+Menu-bar pill (running, stopped, break):<br>
+<img src="docs/screenshots/menubar-pill.png" width="220" alt="Menu-bar pill: running, stopped and on a break, on light and dark menu bars">
 
 ## Install
 
