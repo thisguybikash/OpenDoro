@@ -9,7 +9,7 @@
     <command name="reset" code="ODroRset" description="Restart the cycle."><cocoa class="ODResetCommand"/></command>
     <command name="show" code="ODroShow" description="Show the timer window."><cocoa class="ODShowCommand"/></command>
     <command name="hide" code="ODroHide" description="Hide the timer window."><cocoa class="ODHideCommand"/></command>
-    <command name="getPhase" code="ODroGPha" description="flow, short break or long break.">
+    <command name="getPhase" code="ODroGPha" description="session, short break or long break.">
       <cocoa class="ODGetPhaseCommand"/><result type="text"/>
     </command>
     <command name="getState" code="ODroGSta" description="pending, running or paused.">
@@ -31,7 +31,7 @@
     <command name="setDuration" code="ODroSDur" description="Set a duration in minutes (1–90).">
       <cocoa class="ODSetDurationCommand"/>
       <direct-parameter type="integer" description="Minutes."/>
-      <parameter name="for" code="fPha" type="text" optional="yes" description="flow, short break or long break (default: current phase).">
+      <parameter name="for" code="fPha" type="text" optional="yes" description="session, short break or long break (default: current phase).">
         <cocoa key="phase"/>
       </parameter>
     </command>
@@ -47,6 +47,13 @@
     </command>
     <command name="getAllTags" code="ODroGAlT" description="Titles of all tags.">
       <cocoa class="ODGetAllTagsCommand"/><result><type type="text" list="yes"/></result>
+    </command>
+    <command name="startPreset" code="ODroSPre" description="Start a preset (or a recent session) by name. A session in progress ends first, unless it already uses that preset.">
+      <cocoa class="ODStartPresetCommand"/>
+      <direct-parameter type="text" description="Preset name, as the session menu shows it."/>
+    </command>
+    <command name="getAllPresets" code="ODroGAlP" description="Names of all presets, in menu order.">
+      <cocoa class="ODGetAllPresetsCommand"/><result><type type="text" list="yes"/></result>
     </command>
   </suite>
 </dictionary>

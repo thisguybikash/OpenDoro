@@ -1,4 +1,4 @@
-# Push a tag like v2.1 and this builds OpenDoro.dmg on a Mac runner
+# Push a tag like v2.1.0 (or v2.1.0-beta.1, published as a pre-release) and this builds OpenDoro.dmg on a Mac runner
 # and publishes it as a GitHub Release with the DMG attached.
 # If the release already exists (published with ./release.sh), the Mac build is skipped.
 name: Release
@@ -52,6 +52,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" build/OpenDoro-*.dmg \
-            --title "OpenDoro ${{ github.ref_name }}" \
-            --generate-notes
+          TAG="${{ github.ref_name }}"
+          ./changelog-section.sh "${TAG#v}" > notes.md
+          NOTES=(--notes-file notes.md); [ -s notes.md ] || NOTES=(--generate-notes)
+          PRE=(); case "$TAG" in *-*) PRE=(--prerelease);; esac
+          gh release create "$TAG" build/OpenDoro-*.dmg \
+            --title "OpenDoro $TAG" "${NOTES[@]}" "${PRE[@]}"

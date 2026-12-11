@@ -26,8 +26,8 @@ struct ChartBucket: Identifiable {
     let value: Double
 }
 
-/// Streak rules from Flow: a day with a completed Flow extends the streak; up to two
-/// rest days in between keep it alive (one completed Flow at least every three days).
+/// Streak rules from Flow: a day with a completed session extends the streak; up to two
+/// rest days in between keep it alive (one completed session at least every three days).
 enum Streaks {
     struct Result { var current: Int; var max: Int; var start: Date? }
 
@@ -112,7 +112,7 @@ enum StatsMath {
         var lines = ["Type,Title,Tag,Started,Stopped,Duration (min),Duration With Interruptions (min),Interruptions,Completed"]
         for r in records.sorted(by: { $0.startedAt < $1.startedAt }) {
             let tag = tags.first { $0.id == r.tagID }?.title ?? ""
-            lines.append([r.phase.title, esc(r.title), esc(tag), iso.string(from: r.startedAt), iso.string(from: r.endedAt),
+            lines.append([r.phase.title, esc(r.title ?? ""), esc(tag), iso.string(from: r.startedAt), iso.string(from: r.endedAt),
                           String(format: "%.1f", r.focusedSeconds / 60), String(format: "%.1f", r.durationWithInterruptions / 60),
                           "\(r.interruptions.count)", r.completed ? "yes" : "no"].joined(separator: ","))
         }
@@ -124,7 +124,8 @@ enum StatsMath {
         let tf = DateFormatter(); tf.timeStyle = .short
         return records.sorted { $0.startedAt < $1.startedAt }.map { r in
             let tag = tags.first { $0.id == r.tagID }.map { " [\($0.title)]" } ?? ""
-            return "\(f.string(from: r.startedAt))–\(tf.string(from: r.endedAt))  \(r.phase.title): \(r.title)\(tag) · \(formatMinutes(r.focusedSeconds))\(r.completed ? "" : " (not completed)")"
+            let title = normalizedTitle(r.title).map { ": \($0)" } ?? ""
+            return "\(f.string(from: r.startedAt))–\(tf.string(from: r.endedAt))  \(r.phase.title)\(title)\(tag) · \(formatMinutes(r.focusedSeconds))\(r.completed ? "" : " (not completed)")"
         }.joined(separator: "\n") + "\n"
     }
 }

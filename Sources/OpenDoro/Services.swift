@@ -91,7 +91,9 @@ final class CalendarSync {
         guard let cal else { return }
         let e = EKEvent(eventStore: store)
         e.calendar = cal
-        e.title = r.title + (tag.map { " · \($0.title)" } ?? "")
+        // "Title · Tag", or just one of them; "Session" when the session has neither.
+        e.title = [normalizedTitle(r.title), tag?.title].compactMap { $0 }.joined(separator: " · ")
+        if e.title.isEmpty { e.title = r.label(tag: nil) }
         e.startDate = r.startedAt
         e.endDate = r.endedAt
         e.notes = "Completed with OpenDoro · \(formatMinutes(r.focusedSeconds)) focused"

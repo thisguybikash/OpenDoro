@@ -28,7 +28,7 @@ struct BlockerPage: View {
 
     private var apps: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SettingsSection(footer: "Apps on the list are hidden whenever they come forward during a running Flow — not during a break or while the timer is stopped.") {
+            SettingsSection(footer: "Apps on the list are hidden whenever they come forward during a running session — not during a break or while the timer is stopped.") {
                 ToggleRow(title: "Block Apps", systemImage: "app.badge", isOn: $c.settings.enableAppBlocking)
             }
             SettingsSection(title: "Block List") {
@@ -51,8 +51,8 @@ struct BlockerPage: View {
     private var web: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsSection(footer: c.settings.webListType == .block
-                            ? "URLs on the list are blocked during a Flow session, not during a break or when the timer is stopped."
-                            : "Only URLs on the list can be opened during a Flow session.") {
+                            ? "URLs on the list are blocked during a session, not during a break or when the timer is stopped."
+                            : "Only URLs on the list can be opened during a session.") {
                 ToggleRow(title: "Block Websites", systemImage: "globe", isOn: $c.settings.enableWebBlocking)
                 SelectionRow(title: "List Type", systemImage: "list.bullet", selection: $c.settings.webListType,
                              options: WebListType.allCases) { $0.title }
@@ -129,19 +129,15 @@ struct TagsPage: View {
 
     var body: some View {
         DetailPage(title: "Manage Tags", onBack: nav.back) {
-            SettingsSection(footer: "Organize sessions with tags. A tag can carry a preset with its own durations, cycle and auto-start settings.") {
+            SettingsSection(footer: "Organize sessions with tags. Statistics can show your time by tag.") {
                 if c.tags.isEmpty {
-                    Text("No Tags").foregroundStyle(.secondary).padding(.horizontal, 12).frame(minHeight: 40)
+                    Text("No Tags").foregroundStyle(.secondary).padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 }
                 ForEach(Array(c.tags.enumerated()), id: \.element.id) { i, t in
                     HStack(spacing: 10) {
                         Circle().fill(t.color).frame(width: 12, height: 12)
                         Text(t.title).font(.system(size: 13))
-                        if t.usePreset {
-                            Text("Preset").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Capsule().fill(Theme.accent.opacity(0.12)))
-                        }
                         Spacer()
                         Button { move(i, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.plain).disabled(i == 0).foregroundStyle(.secondary)
                         Button { move(i, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.plain).disabled(i == c.tags.count - 1).foregroundStyle(.secondary)
@@ -191,20 +187,6 @@ struct TagEditPage: View {
                     }
                     .padding(.horizontal, 12).frame(minHeight: 40)
                 }
-                SettingsSection(title: "Preset", footer: "When enabled, this tag uses the settings defined below.") {
-                    ToggleRow(title: "Use Preset", systemImage: "slider.horizontal.3", isOn: $c.tags[i].usePreset)
-                    if c.tags[i].usePreset {
-                        presetStepper("Flow Duration", \.flowMinutes, i)
-                        presetStepper("Short Break", \.shortBreakMinutes, i)
-                        presetStepper("Long Break", \.longBreakMinutes, i)
-                        HStack {
-                            Text("Cycle").font(.system(size: 13)); Spacer()
-                            Stepper("\(c.tags[i].preset.cycle) Flows", value: $c.tags[i].preset.cycle, in: 1...10)
-                        }.padding(.horizontal, 12).frame(minHeight: 40)
-                        ToggleRow(title: "Start Breaks Automatically", isOn: $c.tags[i].preset.startBreakAutomatically)
-                        ToggleRow(title: "Start Flows Automatically", isOn: $c.tags[i].preset.startFlowAutomatically)
-                    }
-                }
                 SettingsSection {
                     StandardRow(title: "Delete Tag", chevron: false, role: .destructive) { confirmDelete.value = true }
                 }
@@ -213,22 +195,139 @@ struct TagEditPage: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     let n = c.records.filter { $0.tagID == tagID }.count
-                    Text(n == 0 ? "This can't be undone." : "This tag is used by \(n) session\(n == 1 ? "" : "s"), which will lose this tag. This can't be undone.")
+                    let m = c.pinnedPresets.filter { $0.tagID == tagID }.count
+                    let users = [n > 0 ? "\(n) session\(n == 1 ? "" : "s")" : nil, m > 0 ? "\(m) preset\(m == 1 ? "" : "s")" : nil]
+                        .compactMap { $0 }.joined(separator: " and ")
+                    Text(users.isEmpty ? "This can't be undone." : "This tag is used by \(users), which will lose it. This can't be undone.")
                 }
             } else {
                 Text("This tag no longer exists.").foregroundStyle(.secondary)
             }
         }
     }
+}
 
-    private func presetStepper(_ title: String, _ kp: WritableKeyPath<DurationConfig, Int>, _ i: Int) -> some View {
-        HStack {
-            Text(title).font(.system(size: 13)); Spacer()
-            Stepper("\(c.tags[i].preset[keyPath: kp]) min", value: Binding(
-                get: { c.tags[i].preset[keyPath: kp] },
-                set: { c.tags[i].preset[keyPath: kp] = min(90, max(1, $0)) }), in: 1...90)
+// MARK: - Presets
+
+/// Presets in the order the session menu lists them, then the recents.
+struct PresetsPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var nav: SettingsNav
+
+    var body: some View {
+        DetailPage(title: "Presets", onBack: nav.back) {
+            let pinned = c.pinnedPresets
+            SettingsSection(footer: "Presets appear in this order under the timer and in the session menu, which opens from the tag.") {
+                if pinned.isEmpty {
+                    Text("No Presets").foregroundStyle(.secondary).padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                }
+                ForEach(Array(pinned.enumerated()), id: \.element.id) { i, p in
+                    PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
+                        Button { c.movePreset(p.id, by: -1) } label: { Image(systemName: "chevron.up") }
+                            .buttonStyle(.plain).disabled(i == 0).foregroundStyle(.secondary).help("Move Up")
+                        Button { c.movePreset(p.id, by: 1) } label: { Image(systemName: "chevron.down") }
+                            .buttonStyle(.plain).disabled(i == pinned.count - 1).foregroundStyle(.secondary).help("Move Down")
+                    }
+                }
+                StandardRow(title: "Add Preset", systemImage: "plus", chevron: false) { nav.push(.presetEdit(c.addPreset())) }
+            }
+            let recents = c.recentPresets
+            SettingsSection(title: "Recents",
+                            footer: "Sessions you started with a title or custom durations. Only the last \(Preset.maxRecents) are kept; pin one to keep it as a preset.") {
+                if recents.isEmpty {
+                    Text("No Recent Sessions").foregroundStyle(.secondary).padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                }
+                ForEach(recents) { p in
+                    PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
+                        Button { c.pinPreset(p.id) } label: { Image(systemName: "pin") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).help("Save as Preset")
+                    }
+                }
+            }
         }
-        .padding(.horizontal, 12).frame(minHeight: 40)
+    }
+}
+
+/// One preset or recent: tag colour, name, tag and whether it's in use, its session length.
+struct PresetRow<Accessories: View>: View {
+    @ObservedObject var c: TimerController
+    let preset: Preset
+    let open: () -> Void
+    @ViewBuilder var accessories: Accessories
+
+    var body: some View {
+        let tag = c.tags.first { $0.id == preset.tagID }
+        let inUse = c.setup.presetID == preset.id
+        // The tag only needs naming when the title is the name.
+        let detail = [normalizedTitle(preset.title) != nil ? tag?.title : nil, inUse ? "In use" : nil].compactMap { $0 }
+        HStack(spacing: 10) {
+            TagDot(color: tag?.color, size: 12)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preset.name(tags: c.tags)).font(.system(size: 13)).lineLimit(1)
+                if !detail.isEmpty {
+                    Text(detail.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Text("\(preset.durations.focusMinutes) min").font(.system(size: 13)).foregroundStyle(.secondary)
+            accessories
+            Button(action: open) { Image(systemName: "chevron.right") }.buttonStyle(.plain).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .frame(minHeight: 40)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+    }
+}
+
+/// Edits a preset or recent in place. If the timer is using it, changes apply right away.
+struct PresetEditPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var nav: SettingsNav
+    let presetID: UUID
+    @StateObject private var confirmDelete = Local(false)
+
+    var body: some View {
+        let found = c.presets.preset(presetID)
+        DetailPage(title: found?.pinned == false ? "Recent Session" : "Preset", onBack: nav.back) {
+            if let p = found {
+                let kind = p.pinned ? "preset" : "recent session"
+                let inUse = c.setup.presetID == p.id
+                let b = Binding(get: { c.presets.preset(presetID) ?? p }, set: { c.updatePreset($0) })
+                SettingsSection(footer: "Without a title, it's named after its tag.") {
+                    TextFieldWithTitleRow(title: "Title", placeholder: "Optional", text: Binding(
+                        get: { b.wrappedValue.title ?? "" },
+                        set: { b.wrappedValue.title = $0.isEmpty ? nil : $0 }))
+                    TagPickerRow(tags: c.tags, selection: b.tagID)
+                }
+                SettingsSection(title: "Durations", footer: inUse ? "The timer is using this \(kind), so changes apply right away." : nil) {
+                    DurationRows(durations: b.durations)
+                }
+                if !p.pinned {
+                    SettingsSection(footer: "Presets stay until you delete them. Recents keep only the last \(Preset.maxRecents) sessions.") {
+                        StandardRow(title: "Save as Preset", systemImage: "pin", chevron: false) { c.pinPreset(presetID) }
+                    }
+                }
+                SettingsSection {
+                    StandardRow(title: p.pinned ? "Delete Preset" : "Remove from Recents", chevron: false, role: .destructive) {
+                        confirmDelete.value = true
+                    }
+                }
+                .alert(p.pinned ? "Delete preset “\(p.name(tags: c.tags))”?" : "Remove “\(p.name(tags: c.tags))” from Recents?",
+                       isPresented: $confirmDelete.value) {
+                    Button(p.pinned ? "Delete" : "Remove", role: .destructive) { c.deletePreset(presetID); nav.back() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text((inUse ? "The timer is using it and goes back to your default durations. " : "")
+                         + "Sessions you've recorded don't change.")
+                }
+            } else {
+                Text("This preset no longer exists.").foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -242,8 +341,11 @@ struct ShortcutsPage: View {
         DetailPage(title: "Keyboard Shortcuts", onBack: nav.back) {
             SettingsSection(title: "Local Shortcuts", footer: "Local shortcuts work while an OpenDoro window is in front.") {
                 keyRow("Start or stop timer", "Space")
-                keyRow("Close window", "Esc")
+                keyRow("Go back, or close window", "Esc")
+                keyRow("New session", "⌘ N")
+                keyRow("Timer, Statistics, Settings", "⌘ 1–3")
                 keyRow("Open settings", "⌘ ,")
+                keyRow("Close window", "⌘ W")
             }
             SettingsSection(title: "Global Shortcuts", footer: "Global shortcuts work no matter which app is in front. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
                 ToggleRow(title: "Enable Global Hotkeys", systemImage: "command", isOn: $c.settings.enableGlobalHotkeys)

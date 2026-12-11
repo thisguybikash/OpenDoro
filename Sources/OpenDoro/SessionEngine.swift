@@ -1,18 +1,28 @@
 import Foundation
 
 enum Phase: String, Codable, CaseIterable, Identifiable {
-    case flow, shortBreak, longBreak
+    case focus, shortBreak, longBreak
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .flow: return "Flow"
+        case .focus: return "Session"
         case .shortBreak: return "Short Break"
         case .longBreak: return "Long Break"
         }
     }
 
-    var isBreak: Bool { self != .flow }
+    var isBreak: Bool { self != .focus }
+
+    /// Reads data saved before the rename, when the focus phase was stored as "flow".
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "flow" { self = .focus; return }
+        guard let p = Phase(rawValue: raw) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown phase \(raw)"))
+        }
+        self = p
+    }
 }
 
 enum SessionStatus: String, Codable { case running, paused }
@@ -101,18 +111,18 @@ struct Interruption: Codable, Equatable, Hashable {
     var resumedAt: Date?
 }
 
-/// Position in a cycle. Steps alternate Flow / break; the last break is a long break.
+/// Position in a cycle. Steps alternate session / break; the last break is a long break.
 struct CyclePosition: Codable, Equatable {
     var step = 0
 
     static func steps(cycle: Int) -> Int { max(1, cycle) * 2 }
     func phase(cycle: Int) -> Phase {
         let c = max(1, cycle)
-        if step % 2 == 0 { return .flow }
+        if step % 2 == 0 { return .focus }
         return step == c * 2 - 1 ? .longBreak : .shortBreak
     }
-    /// 0-based index of the Flow this step belongs to.
-    var flowIndex: Int { step / 2 }
+    /// 0-based index of the focus session this step belongs to.
+    var focusIndex: Int { step / 2 }
     func next(cycle: Int) -> CyclePosition { CyclePosition(step: (step + 1) % Self.steps(cycle: cycle)) }
     func previous(cycle: Int) -> CyclePosition { CyclePosition(step: max(0, step - 1)) }
 }
@@ -122,7 +132,7 @@ enum EngineSelfTest {
         var ok = true
         func check(_ c: Bool, _ msg: String) { if !c { ok = false; print("FAIL:", msg) } else { print("ok  ", msg) } }
         let t0 = Date(timeIntervalSince1970: 1_000_000)
-        var s = FocusSession(phase: .flow, duration: 1500, now: t0)
+        var s = FocusSession(phase: .focus, duration: 1500, now: t0)
         check(s.remaining(at: t0.addingTimeInterval(100)) == 1400, "remaining while running")
         s = s.paused(at: t0.addingTimeInterval(100))
         check(s.remaining(at: t0.addingTimeInterval(1000)) == 1400, "remaining frozen while stopped")
@@ -134,9 +144,9 @@ enum EngineSelfTest {
         var p = CyclePosition()
         var seq: [Phase] = []
         for _ in 0..<8 { seq.append(p.phase(cycle: 4)); p = p.next(cycle: 4) }
-        check(seq == [.flow, .shortBreak, .flow, .shortBreak, .flow, .shortBreak, .flow, .longBreak], "cycle of 4")
+        check(seq == [.focus, .shortBreak, .focus, .shortBreak, .focus, .shortBreak, .focus, .longBreak], "cycle of 4")
         check(p.step == 0, "cycle wraps")
-        check(CyclePosition(step: 1).phase(cycle: 1) == .longBreak, "cycle of 1 is flow + long break")
+        check(CyclePosition(step: 1).phase(cycle: 1) == .longBreak, "cycle of 1 is one session + long break")
         let today = Calendar.current.startOfDay(for: Date())
         func day(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: -n, to: today)!.addingTimeInterval(3600) }
         check(Streaks.compute(days: [day(0), day(1), day(3)]).current == 3, "rest day keeps streak (gap ≤ 3 days)")
@@ -146,6 +156,44 @@ enum EngineSelfTest {
         check(WebBlocker.matches("https://www.facebook.com/feed", entry: "facebook"), "keyword match")
         check(!WebBlocker.matches("https://business.facebook.com", entry: "*https://www.facebook.com"), "exact prefix rule")
         check(WebBlocker.matches("https://www.facebook.com", entry: "*https://www.facebook.com"), "exact URL match")
+
+        // Data saved before the Flow → Session rename still loads.
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        let oldRecord = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","phase":"flow","title":"Report","startedAt":"2026-01-01T09:00:00Z","endedAt":"2026-01-01T09:25:00Z","plannedSeconds":1500,"focusedSeconds":1500,"completed":true,"interruptions":[]}"#
+        let rec = try? dec.decode(SessionRecord.self, from: Data(oldRecord.utf8))
+        check(rec?.phase == .focus, "old \"flow\" record decodes as focus")
+        let reencoded = rec.flatMap { try? enc.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        check(reencoded.contains(#""phase":"focus""#) && !reencoded.contains("flow"), "record is saved with the new name")
+        check((try? dec.decode(Phase.self, from: Data(#""focus""#.utf8))) == .focus, "new phase name decodes")
+        check((try? dec.decode(Phase.self, from: Data(#""nonsense""#.utf8))) == nil, "unknown phase is rejected")
+        let oldDurations = #"{"flowMinutes":50,"shortBreakMinutes":10,"longBreakMinutes":20,"cycle":3,"startBreakAutomatically":true,"startFlowAutomatically":true}"#
+        let dc = try? dec.decode(DurationConfig.self, from: Data(oldDurations.utf8))
+        check(dc?.focusMinutes == 50 && dc?.cycle == 3 && dc?.startSessionsAutomatically == true, "old duration keys load")
+        let oldSettings = #"{"durations":{"flowMinutes":45},"flowCompleteSound":"Ping","titleInMenuBarIcon":true}"#
+        let st = try? dec.decode(AppSettings.self, from: Data(oldSettings.utf8))
+        check(st?.durations.focusMinutes == 45 && st?.sessionCompleteSound == "Ping" && st?.labelInMenuBarIcon == true, "old settings keys load")
+        check(st?.schemaVersion == 1, "unversioned settings count as version 1")
+        check(AppSettings().schemaVersion == AppSettings.currentSchemaVersion, "new settings start at the current version")
+        let newSettings = #"{"sessionCompleteSound":"Hero","flowCompleteSound":"Ping"}"#
+        check((try? dec.decode(AppSettings.self, from: Data(newSettings.utf8)))?.sessionCompleteSound == "Hero", "new key wins over old key")
+        let savedSettings = (try? enc.encode(AppSettings())).map { String(decoding: $0, as: UTF8.self) } ?? "flow"
+        check(!savedSettings.contains("flow") && !savedSettings.contains("titleInMenuBarIcon"), "settings are saved without old key names")
+
+        // Backup before an upgrade copies every saved file.
+        let realDir = Store.directory
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("opendoro-selftest-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        Store.directory = tmp
+        Store.save(AppSettings(), "settings"); Store.save([rec].compactMap { $0 }, "sessions")
+        let backedUp = Store.backUp(label: "v1", now: t0)
+        let backups = (try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.filter { $0.hasPrefix("Backup-") } ?? []
+        let copied = backups.first.flatMap { try? FileManager.default.contentsOfDirectory(atPath: tmp.appendingPathComponent($0).path) } ?? []
+        check(backedUp && backups.count == 1 && Set(copied) == ["settings.json", "sessions.json"], "backup copies all data files")
+        Store.directory = realDir
+        try? FileManager.default.removeItem(at: tmp)
+
+        checkPresetsAndMigration(check, t0: t0)
         return ok
     }
 }

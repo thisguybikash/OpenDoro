@@ -1,113 +1,129 @@
 import SwiftUI
 
-/// Main timer card (layout follows Flow's MainView: controls top-right, editable title,
-/// large time, cycle dots with previous/next, a round start/stop button).
+/// The main window's content: the tab chosen in its toolbar, and New Session as a sheet over it.
 struct MainView: View {
     @ObservedObject var c: TimerController
     @ObservedObject var route: MainRoute
 
     var body: some View {
-        Group {
-            if route.showingStatistics {
-                StatisticsView(c: c, onBack: { route.showingStatistics = false })
-                    .frame(width: 420, height: 560)
-            } else {
-                TimerCard(c: c, route: route).frame(width: 340, height: 300)
+        GeometryReader { geo in
+            Group {
+                switch route.tab {
+                case .timer: TimerCard(c: c, route: route)
+                case .statistics: StatisticsView(c: c)
+                case .settings: SettingsView(c: c)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .sheet(isPresented: $route.showingNewSession) {
+                // As tall as it needs, but inside the window; its form scrolls if the window is short.
+                NewSessionPage(c: c, onDone: { route.showingNewSession = false })
+                    .frame(width: NewSessionPage.sheetWidth,
+                           height: min(NewSessionPage.idealHeight, max(400, geo.size.height - 20)))
+                    .tint(Theme.accent)
             }
         }
+        .frame(minWidth: WindowManager.mainMinSize.width, maxWidth: .infinity,
+               minHeight: WindowManager.mainMinSize.height, maxHeight: .infinity)
         .tint(Theme.accent)
     }
 }
 
+/// Timer card, after Clock's timer: the session's tag as a chip with the title under it, the time
+/// inside a ring that empties as the time runs out, the end time, the cycle dots, then Skip and
+/// Start/Stop. Presets and recent sessions are listed under it.
 struct TimerCard: View {
     @ObservedObject var c: TimerController
     @ObservedObject var route: MainRoute
+    /// With keyboard navigation on, focus starts on the chip when the window opens (see WindowManager).
+    @FocusState private var chipFocused: Bool
     private var tint: Color { Theme.color(for: c.phase) }
+    private static let ringSize: CGFloat = 220
+    private static let ringWidth: CGFloat = 6
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(.top, 8)
-            Spacer(minLength: 4)
-            titleField
-            timeLabel
-            cycleControls.padding(.top, 2)
-            playButton.padding(.top, 14)
-            if c.phase.isBreak && c.canSkip {
-                Button("Skip break") { c.skip() }
-                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(tint)
-                    .padding(.top, 8)
-            } else {
-                Color.clear.frame(height: 22)
+            VStack(spacing: 0) {
+                SessionMenu(c: c).focused($chipFocused)
+                subtitle.padding(.top, 4)
+                ring.padding(.top, 16)
+                cycleControls.padding(.top, 14)
+                controls.padding(.top, 22)
             }
-            Spacer(minLength: 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            // The timer stays in place; the list under it scrolls.
+            PresetList(c: c).padding(.top, 20)
         }
-        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: route.opened) { chipFocused = true }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            TagMenu(c: c)
-            Spacer()
-            if c.canRestartCycle {
-                iconButton("arrow.counterclockwise", help: "Restart cycle") { c.restartCycle() }
-            }
-            iconButton("chart.bar", help: "Statistics") { WindowManager.shared.showStatistics() }
+    /// Under the chip: the title, or "Session" when there's none. A break shows its name.
+    private var subtitle: some View {
+        Text(c.phase.isBreak ? c.phase.title : c.setup.cleanTitle ?? Phase.focus.title)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 20)
+            .frame(height: 18)
+    }
+
+    /// The time left, inside a ring in the phase's colour. The ring is full before Start and
+    /// empties as the time runs out. The end time sits under the time, which stays centred.
+    private var ring: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.08), lineWidth: Self.ringWidth)
+            Circle()
+                .trim(from: 0, to: max(0, 1 - c.progress))
+                .stroke(tint, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            timeLabel
+            endLine.offset(y: 50)
+        }
+        .frame(width: Self.ringSize, height: Self.ringSize)
+    }
+
+    /// Clicking the time opens the duration menu. While Commitment Mode holds the session the time
+    /// is plain text: a switched-off menu would turn it grey, which reads as stopped.
+    @ViewBuilder private var timeLabel: some View {
+        if c.isLocked {
+            timeText
+        } else {
             Menu {
-                Button("Mini Window") { WindowManager.shared.showMiniWindow() }
-                Button("Statistics") { WindowManager.shared.showStatistics() }
-                Divider()
-                Button("Settings…") { WindowManager.shared.showSettings() }
-                Button("How It Works") { WindowManager.shared.showSettings(); SettingsNav.shared.open(.howItWorks) }
-                Divider()
-                Button("Quit OpenDoro") { NSApp.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold))
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("More")
-        }
-        .foregroundStyle(.secondary)
-        .padding(.leading, 64) // clear the window's close button
-    }
-
-    private func iconButton(_ name: String, help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.system(size: 14, weight: .medium)) }
-            .buttonStyle(.plain).help(help)
-    }
-
-    private var titleField: some View {
-        Group {
-            if c.phase.isBreak {
-                Text(c.phase.title).font(.system(size: 17, weight: .medium))
-            } else {
-                TextField("Flow", text: $c.title)
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.center)
-                    .font(.system(size: 17, weight: .medium))
-                    .help("Name this session")
-            }
-        }
-        .frame(height: 24)
-    }
-
-    private var timeLabel: some View {
-        Menu {
-            Section("\(c.phase.title) Duration") {
-                ForEach(DurationConfig.presetMinutes[c.phase] ?? [], id: \.self) { m in
-                    Button("\(m) min") { c.setDuration(minutes: m, for: c.phase) }
+                Section("\(c.phase.title) Duration") {
+                    ForEach(DurationConfig.presetMinutes[c.phase] ?? [], id: \.self) { m in
+                        Button("\(m) min") { c.setDuration(minutes: m, for: c.phase) }
+                    }
                 }
-            }
-            Button("Custom…") { WindowManager.shared.showSettings(); SettingsNav.shared.open(.customDurations) }
-        } label: {
-            Text(formatTime(c.remaining))
-                .font(.system(size: 64, weight: .regular, design: .default))
-                .monospacedDigit()
-                .foregroundStyle(c.state == .paused ? Color.secondary : Color.primary)
+                Button("Custom…") { WindowManager.shared.showSettings(); SettingsNav.shared.open(.customDurations) }
+            } label: { timeText }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Change duration")
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .disabled(c.isLocked)
-        .help("Change duration")
+    }
+
+    /// Smaller when there are hours ("1:30:00"), so the time stays inside the ring.
+    private var timeText: some View {
+        Text(formatTime(c.remaining))
+            .font(.system(size: c.remaining >= 3600 ? 46 : 60, weight: .thin))
+            .monospacedDigit()
+            .foregroundStyle(c.state == .paused ? Color.secondary : Color.primary)
+    }
+
+    /// When a running timer ends, or that it's stopped. Nothing before Start.
+    @ViewBuilder private var endLine: some View {
+        Group {
+            if c.state == .paused {
+                Text("Paused")
+            } else if let end = c.willCompleteAt {
+                Text("Ends at \(end.formatted(date: .omitted, time: .shortened))")
+            }
+        }
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(.secondary)
     }
 
     private var cycleControls: some View {
@@ -123,19 +139,24 @@ struct TimerCard: View {
         .font(.system(size: 10, weight: .bold))
     }
 
-    private var playButton: some View {
+    /// Skip moves a session on to its break, or ends a break and starts the next session.
+    /// Stop keeps the time left. Commitment Mode turns off what it blocks.
+    private var controls: some View {
         let running = c.state == .running
-        return Button { c.toggle() } label: {
-            Image(systemName: running ? "stop.fill" : "play.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(tint.opacity(0.14)))
+        return HStack(spacing: 12) {
+            Button { c.skip() } label: { Text("Skip").frame(maxWidth: .infinity) }
+                .buttonStyle(.bordered)
+                .disabled(!c.canSkip)
+                .help(c.canSkip ? (c.phase.isBreak ? "Skip break" : "Skip session") : "Commitment Mode is on")
+            Button { c.toggle() } label: { Text(running ? "Stop" : "Start").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent)
+                .tint(tint)
+                .disabled(running && !c.canStop)
+                .help(running ? (c.canStop ? "Stop" : "Commitment Mode is on") : "Start")
         }
-        .buttonStyle(.plain)
-        .disabled(running && !c.canStop)
-        .opacity(running && !c.canStop ? 0.4 : 1)
-        .help(running ? (c.canStop ? "Stop" : "Commitment Mode is on") : "Start")
+        .controlSize(.extraLarge)
+        .buttonBorderShape(.capsule)
+        .frame(width: 280)
     }
 }
 
@@ -144,8 +165,8 @@ struct CycleDots: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<c.cycleLength, id: \.self) { i in
-                let done = i < c.position.flowIndex || (i == c.position.flowIndex && c.phase.isBreak)
-                let current = i == c.position.flowIndex && !c.phase.isBreak
+                let done = i < c.position.focusIndex || (i == c.position.focusIndex && c.phase.isBreak)
+                let current = i == c.position.focusIndex && !c.phase.isBreak
                 Circle()
                     .fill(done || current ? Theme.accent : Theme.accent.opacity(0.2))
                     .frame(width: 8, height: 8)
@@ -157,28 +178,122 @@ struct CycleDots: View {
     }
 }
 
-struct TagMenu: View {
+/// The centre of the timer: the session's tag as a chip. Its menu lists presets,
+/// recents and tags, and opens New Session.
+///
+/// The menu is built in AppKit because macOS 27 hides menu item images unless the item
+/// asks to show them, and a SwiftUI menu can't ask: its colour dots would be lost.
+struct SessionMenu: View {
     @ObservedObject var c: TimerController
+    @StateObject private var anchor = MenuAnchor()
+
     var body: some View {
-        Menu {
-            Button { c.selectTag(nil) } label: { Label("Untagged", systemImage: c.selectedTagID == nil ? "checkmark" : "") }
-            Divider()
-            ForEach(c.tags) { t in
-                Button { c.selectTag(t.id) } label: {
-                    Label(t.title + (t.usePreset ? " (preset)" : ""), systemImage: c.selectedTagID == t.id ? "checkmark" : "circle.fill")
-                }
-            }
-            Divider()
-            Button("Manage Tags…") { WindowManager.shared.showSettings(); SettingsNav.shared.open(.tags) }
-        } label: {
-            HStack(spacing: 5) {
-                Circle().fill(c.selectedTag?.color ?? Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
-                Text(c.selectedTag?.title ?? "Tag").font(.system(size: 12, weight: .medium))
-            }
+        Button { anchor.popUp(Self.menu(c)) } label: { chip }
+            .buttonStyle(.plain)
+            .background(MenuAnchorView(anchor: anchor))
+            .fixedSize()
+            .disabled(c.isLocked)
+            .help(c.isLocked ? "Commitment Mode is on" : "Choose a preset, a recent session or a tag")
+    }
+
+    private var chip: some View {
+        let tag = c.selectedTag
+        return HStack(spacing: 6) {
+            TagDot(color: tag?.color)
+            Text(tag?.title ?? "No Tag")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tag == nil ? Color.secondary : Color.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 200)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .disabled(c.isLocked)
-        .help("Select Tag")
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(Capsule().fill((tag?.color ?? Color.secondary).opacity(tag == nil ? 0.1 : 0.15)))
+        .contentShape(Capsule())
+        .opacity(c.isLocked ? 0.6 : 1)
+    }
+
+    /// Presets, recents and tags, each with its tag's colour, then New Session and the
+    /// settings pages. A check marks what the timer is using.
+    static func menu(_ c: TimerController) -> NSMenu {
+        let m = NSMenu()
+        func section(_ title: String) {
+            if !m.items.isEmpty { m.addItem(.separator()) }
+            m.addItem(.sectionHeader(title: title))
+        }
+        func item(_ title: String, color: Color?, on: Bool, _ action: @escaping @MainActor () -> Void) {
+            let i = ClosureMenuItem(title: title, keyEquivalent: "", action: action)
+            i.image = MenuDot.image(color)
+            if #available(macOS 27, *) { i.preferredImageVisibility = .visible }
+            i.state = on ? .on : .off
+            m.addItem(i)
+        }
+        // A preset or recent starts when the timer is idle, or switches the session in progress to it.
+        func preset(_ p: Preset) {
+            item("\(p.name(tags: c.tags)) · \(p.durations.focusMinutes) min", color: c.tags.first { $0.id == p.tagID }?.color,
+                 on: c.setup.presetID == p.id) { c.choosePreset(p.id) }
+        }
+        if !c.pinnedPresets.isEmpty { section("Presets"); c.pinnedPresets.forEach(preset) }
+        if !c.recentPresets.isEmpty { section("Recents"); c.recentPresets.forEach(preset) }
+        // Just a tag, with the default durations.
+        section("Tags")
+        for t in [nil] + c.tags.map(Optional.some) {
+            item(t?.title ?? "No Tag", color: t?.color, on: !c.presetActive && c.selectedTagID == t?.id) { c.selectTag(t?.id) }
+        }
+        m.addItem(.separator())
+        m.addItem(ClosureMenuItem(title: "New Session…", keyEquivalent: "n") { WindowManager.shared.showNewSession() })
+        m.addItem(ClosureMenuItem(title: "Manage Presets…", keyEquivalent: "") {
+            WindowManager.shared.showSettings(); SettingsNav.shared.open(.presets)
+        })
+        m.addItem(ClosureMenuItem(title: "Manage Tags…", keyEquivalent: "") {
+            WindowManager.shared.showSettings(); SettingsNav.shared.open(.tags)
+        })
+        return m
+    }
+}
+
+/// The view a menu opens from, for menus built in AppKit.
+@MainActor final class MenuAnchor: ObservableObject {
+    weak var view: NSView?
+
+    /// Opens the menu just under the view, lined up with its left edge, like a pull-down menu.
+    func popUp(_ menu: NSMenu) {
+        guard let v = view else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: v.isFlipped ? v.bounds.maxY + 4 : -4), in: v)
+    }
+}
+
+/// Puts an empty AppKit view behind a SwiftUI control, so a menu can open from it.
+private struct MenuAnchorView: NSViewRepresentable {
+    let anchor: MenuAnchor
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        anchor.view = v
+        return v
+    }
+    func updateNSView(_ v: NSView, context: Context) { anchor.view = v }
+}
+
+/// Small coloured circles for menu items, which show images but not shapes.
+/// Without a colour the circle is an outline.
+enum MenuDot {
+    static func image(_ color: Color?, diameter: CGFloat = 10) -> NSImage {
+        let img = NSImage(size: NSSize(width: diameter, height: diameter), flipped: false) { r in
+            if let color {
+                NSColor(color).setFill()
+                NSBezierPath(ovalIn: r).fill()
+            } else {
+                NSColor.secondaryLabelColor.setStroke()
+                let p = NSBezierPath(ovalIn: r.insetBy(dx: 0.75, dy: 0.75))
+                p.lineWidth = 1.5
+                p.stroke()
+            }
+            return true
+        }
+        img.isTemplate = false
+        return img
     }
 }
 
@@ -195,7 +310,7 @@ struct MiniView: View {
             .buttonStyle(.plain)
             .disabled(c.state == .running && !c.canStop)
             VStack(alignment: .leading, spacing: 0) {
-                Text(c.displayTitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(c.label).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Text(formatTime(c.remaining)).font(.system(size: 20, weight: .medium)).monospacedDigit()
             }
             Spacer()

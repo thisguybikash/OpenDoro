@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowManager.shared.statusItem = item
         WindowManager.shared.setUp()
         c.applyLaunchSettings()
-        if c.settings.showWindowAtLaunch { WindowManager.shared.showMainWindow() }
+        if c.settings.showWindowAtLaunch { WindowManager.shared.showMainWindowAtLaunch() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -57,6 +57,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let args = CommandLine.arguments
+// `--data-dir <folder>` keeps settings and history in another folder, for example to
+// try a development build without touching your own data.
+if let i = args.firstIndex(of: "--data-dir"), args.count > i + 1 {
+    let url = URL(fileURLWithPath: (args[i + 1] as NSString).expandingTildeInPath, isDirectory: true)
+    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    Store.directory = url
+}
 if args.contains("--self-test") {
     exit(EngineSelfTest.run() ? 0 : 1)
 }

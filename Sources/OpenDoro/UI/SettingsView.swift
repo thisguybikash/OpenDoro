@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case general, customDurations, tags, tagEdit(UUID), blocker, calendar, shortcuts, howItWorks, automation, about
+    case general, customDurations, presets, presetEdit(UUID), tags, tagEdit(UUID), blocker, calendar, shortcuts, howItWorks,
+         automation, about
 }
 
 @MainActor
@@ -24,6 +25,8 @@ struct SettingsView: View {
             case nil: SettingsRoot(c: c, nav: nav)
             case .general: GeneralSettings(c: c, nav: nav)
             case .customDurations: CustomDurationsPage(c: c, nav: nav)
+            case .presets: PresetsPage(c: c, nav: nav)
+            case .presetEdit(let id): PresetEditPage(c: c, nav: nav, presetID: id)
             case .tags: TagsPage(c: c, nav: nav)
             case .tagEdit(let id): TagEditPage(c: c, nav: nav, tagID: id)
             case .blocker: BlockerPage(c: c, nav: nav)
@@ -57,38 +60,44 @@ struct SettingsRoot: View {
             }
             .padding(.horizontal, 4)
 
-            if c.presetActive, let t = c.selectedTag {
-                Button { nav.push(.tagEdit(t.id)) } label: {
+            if let p = c.activePreset {
+                let tint = c.selectedTag?.color ?? Theme.accent
+                Button { nav.push(.presetEdit(p.id)) } label: {
                     HStack {
-                        Image(systemName: "tag.fill").foregroundStyle(t.color)
+                        Image(systemName: "slider.horizontal.3").foregroundStyle(tint)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Preset active").font(.system(size: 12, weight: .semibold))
-                            Text("Durations below come from “\(t.title)”. Click to edit or disable the preset.").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(p.pinned ? "Preset active" : "Recent session active").font(.system(size: 12, weight: .semibold))
+                            Text("Durations below come from “\(p.name(tags: c.tags))”. Changes here update it.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(t.color.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.12)))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Edit “\(p.name(tags: c.tags))”")
             }
 
             SettingsSection(title: "Sessions") {
-                durationRow("Flow Duration", .flow, icon: "brain.head.profile")
+                durationRow("Session Duration", .focus, icon: "brain.head.profile")
                 durationRow("Short Break", .shortBreak, icon: "cup.and.saucer")
                 durationRow("Long Break", .longBreak, icon: "sofa")
                 StandardRow(title: "Custom Durations", value: nil, systemImage: "slider.horizontal.3") { nav.push(.customDurations) }
                 SelectionRow(title: "Cycle", systemImage: "arrow.triangle.2.circlepath",
                              selection: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }),
-                             options: Array(1...10)) { "\($0) \($0 == 1 ? "Flow" : "Flows")" }
+                             options: Array(1...10)) { "\($0) \($0 == 1 ? "Session" : "Sessions")" }
                 ToggleRow(title: "Start Breaks Automatically", systemImage: "play.circle", isOn: autoBinding(\.startBreakAutomatically))
-                ToggleRow(title: "Start Flows Automatically", systemImage: "forward.circle", isOn: autoBinding(\.startFlowAutomatically))
+                ToggleRow(title: "Start Sessions Automatically", systemImage: "forward.circle", isOn: autoBinding(\.startSessionsAutomatically))
             }
 
             SettingsSection(title: "Focus") {
+                StandardRow(title: "Presets", value: "\(c.pinnedPresets.count)", systemImage: "bookmark") { nav.push(.presets) }
                 StandardRow(title: "Tags", value: "\(c.tags.count)", systemImage: "tag") { nav.push(.tags) }
                 StandardRow(title: "App & Web Blocker", value: blockerSummary, systemImage: "hand.raised") { nav.push(.blocker) }
-                ToggleRow(title: "Commitment Mode", description: "When enabled, you can't stop, skip or restart a running Flow.",
+                ToggleRow(title: "Commitment Mode", description: "When enabled, you can't stop, skip or restart a running session.",
                           systemImage: "lock", isOn: $c.settings.enableCommitmentMode)
                 StandardRow(title: "Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", systemImage: "calendar") { nav.push(.calendar) }
             }
@@ -96,7 +105,6 @@ struct SettingsRoot: View {
             SettingsSection(title: "Settings") {
                 StandardRow(title: "General", systemImage: "gearshape") { nav.push(.general) }
                 StandardRow(title: "Keyboard Shortcuts", systemImage: "keyboard") { nav.push(.shortcuts) }
-                StandardRow(title: "Statistics", systemImage: "chart.bar") { WindowManager.shared.showStatistics() }
             }
 
             SettingsSection(title: "About") {
@@ -128,10 +136,7 @@ struct SettingsRoot: View {
     }
 
     private func autoBinding(_ kp: WritableKeyPath<DurationConfig, Bool>) -> Binding<Bool> {
-        Binding(get: { c.durations[keyPath: kp] }, set: { v in
-            if c.presetActive, let i = c.tags.firstIndex(where: { $0.id == c.selectedTagID }) { c.tags[i].preset[keyPath: kp] = v }
-            else { c.settings.durations[keyPath: kp] = v }
-        })
+        Binding(get: { c.durations[keyPath: kp] }, set: { v in c.editDurations { $0[keyPath: kp] = v } })
     }
 }
 
@@ -155,7 +160,6 @@ struct GeneralSettings: View {
                              options: AppearanceMode.allCases) { $0.title }
                 ToggleRow(title: "Fullscreen at Start of Break", systemImage: "arrow.up.left.and.arrow.down.right", isOn: $c.settings.fullscreenAtStartOfBreak)
                 ToggleRow(title: "Hide Window When Timer Starts", systemImage: "eye.slash", isOn: $c.settings.hideWindowOnTimerStart)
-                ToggleRow(title: "Open Statistics in Separate Window", systemImage: "rectangle.on.rectangle", isOn: $c.settings.openStatisticsAsSeparateWindow)
                 ToggleRow(title: "Keep Window on Top", systemImage: "pin", isOn: $c.settings.keepWindowOnTop)
             }
 
@@ -164,23 +168,23 @@ struct GeneralSettings: View {
                 SelectionRow(title: "Menu Bar Icon", systemImage: "menubar.rectangle", selection: $c.settings.menuBarIconStyle,
                              options: MenuBarIconStyle.allCases) { $0.title }
                 ToggleRow(title: "Show colored icon during break", systemImage: "paintpalette", isOn: $c.settings.coloredMenuBarIcon)
-                ToggleRow(title: "Show session title in menu bar icon", systemImage: "textformat", isOn: $c.settings.titleInMenuBarIcon)
+                ToggleRow(title: "Show session title in menu bar icon", systemImage: "textformat", isOn: $c.settings.labelInMenuBarIcon)
             }
 
             SettingsSection(title: "Notifications") {
-                ToggleRow(title: "Notifications", description: "Show a notice when a Flow or break ends.", systemImage: "bell", isOn: $c.settings.allowNotifications)
-                SelectionRow(title: "Flow Complete", systemImage: "music.note", selection: soundBinding(\.flowCompleteSound),
+                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", systemImage: "bell", isOn: $c.settings.allowNotifications)
+                SelectionRow(title: "Session Complete", systemImage: "music.note", selection: soundBinding(\.sessionCompleteSound),
                              options: ["None"] + Sounds.names) { $0 }
                 SelectionRow(title: "Break Complete", systemImage: "music.note", selection: soundBinding(\.breakCompleteSound),
                              options: ["None"] + Sounds.names) { $0 }
                 SliderRow(title: "Notification Volume", systemImage: "speaker.wave.2", value: $c.settings.notificationsVolume)
-                ToggleRow(title: "Show Motivational Quotes", description: "A new motivational quote appears in the notification after each Flow.",
+                ToggleRow(title: "Show Motivational Quotes", description: "A new motivational quote appears in the notification after each session.",
                           systemImage: "quote.bubble", isOn: $c.settings.showMotivationalQuotes)
-                ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a Flow or break ends.",
+                ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends.",
                           systemImage: "rectangle.dashed", isOn: $c.settings.glowScreenEdgesOnCompletion)
             }
 
-            SettingsSection(title: "Metronome", footer: "A soft tick during a running Flow can help you stay focused.") {
+            SettingsSection(title: "Metronome", footer: "A soft tick during a running session can help you stay focused.") {
                 ToggleRow(title: "Enable Ticking Sound", systemImage: "metronome", isOn: $c.settings.enableTickingSound)
                 SliderRow(title: "Ticking Volume", systemImage: "speaker.wave.1", value: $c.settings.tickingVolume)
             }
@@ -203,15 +207,15 @@ struct CustomDurationsPage: View {
 
     var body: some View {
         DetailPage(title: "Custom Durations", onBack: nav.back) {
-            SettingsSection(title: c.presetActive ? "Preset: \(c.selectedTag?.title ?? "")" : nil,
-                            footer: "Set custom durations for your Flows and breaks (1–90 minutes).") {
-                stepper("Flow Duration", .flow)
+            SettingsSection(title: c.activePreset.map { "\($0.pinned ? "Preset" : "Recent"): \($0.name(tags: c.tags))" },
+                            footer: "Set custom durations for your sessions and breaks (1–90 minutes).") {
+                stepper("Session Duration", .focus)
                 stepper("Short Break", .shortBreak)
                 stepper("Long Break", .longBreak)
                 HStack {
                     RowLabel(title: "Cycle", systemImage: "arrow.triangle.2.circlepath")
                     Spacer()
-                    Stepper("\(c.durations.cycle) Flows", value: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }), in: 1...10)
+                    Stepper("\(c.durations.cycle) \(c.durations.cycle == 1 ? "Session" : "Sessions")", value: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }), in: 1...10)
                 }
                 .padding(.horizontal, 12).frame(minHeight: 40)
             }
@@ -220,7 +224,7 @@ struct CustomDurationsPage: View {
 
     private func stepper(_ title: String, _ p: Phase) -> some View {
         HStack {
-            RowLabel(title: title, systemImage: p == .flow ? "brain.head.profile" : "cup.and.saucer")
+            RowLabel(title: title, systemImage: p == .focus ? "brain.head.profile" : "cup.and.saucer")
             Spacer()
             Stepper("\(c.durations.minutes(for: p)) min",
                     value: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }), in: 1...90)
@@ -241,7 +245,7 @@ struct CalendarPage: View {
         let name = cals.first { $0.calendarIdentifier == c.settings.calendarIdentifier }?.title
             ?? CalendarSync.shared.store.defaultCalendarForNewEvents?.title ?? "Calendar"
         DetailPage(title: "Calendar", onBack: nav.back) {
-            SettingsSection(footer: c.settings.syncWithCalendar ? "Completed Flow sessions are saved to “\(name)”." : "Add each completed Flow to your calendar.") {
+            SettingsSection(footer: c.settings.syncWithCalendar ? "Completed sessions are saved to “\(name)”." : "Add each completed session to your calendar.") {
                 ToggleRow(title: "Sync to Calendar", systemImage: "calendar.badge.plus", isOn: Binding(get: { c.settings.syncWithCalendar }, set: { on in
                     guard on else { c.settings.syncWithCalendar = false; return }
                     CalendarSync.shared.requestAccess { ok in
@@ -283,11 +287,11 @@ struct HowItWorksPage: View {
         }
     }
     static let steps: [(String, String)] = [
-        ("Pick one task", "Name the session above the timer so you know exactly what this Flow is for."),
-        ("Work for one Flow", "Focus until the timer ends. Stop keeps your remaining time if you're interrupted."),
+        ("Pick one task", "Choose a tag, or a preset from the list under the timer, or start a New Session (⌘N or +) with a title, so you know exactly what this session is for."),
+        ("Work for one session", "Focus until the timer ends. Stop keeps your remaining time if you're interrupted."),
         ("Take a short break", "Step away for a few minutes. Breaks are part of the method, not a reward."),
-        ("Repeat the cycle", "After a set number of Flows (4 by default) you get a long break."),
-        ("Review your progress", "Statistics shows your Flows by day, week, month and year, plus your streak."),
+        ("Repeat the cycle", "After a set number of sessions (4 by default) you get a long break."),
+        ("Review your progress", "The Statistics tab shows your sessions by day, week, month and year, plus your streak."),
     ]
 }
 
@@ -301,16 +305,16 @@ struct AutomationPage: View {
                 tell application "OpenDoro"
                     start
                     setTitle "Write report"
-                    setDuration 50 for "flow"
+                    setDuration 50 for "session"
                     getTime
                 end tell
                 """)
             }
             SettingsSection(title: "Commands", footer: "getTimerStatus returns phase, state, remaining time and cycle position in one line.") {
-                code("start · stop · skip · previous · reset · show · hide\ngetPhase · getState · getTime · getTimerStatus\nsetTitle · getTitle · setDuration · getDuration\nsetTag · getTag · getAllTags")
+                code("start · stop · skip · previous · reset · show · hide\ngetPhase · getState · getTime · getTimerStatus\nsetTitle · getTitle · setDuration · getDuration\nsetTag · getTag · getAllTags\nstartPreset · getAllPresets")
             }
             SettingsSection(title: "URL scheme") {
-                code("opendoro://start   opendoro://stop   opendoro://toggle\nopendoro://skip    opendoro://reset  opendoro://show\nopendoro://title?text=Deep%20work  opendoro://tag?name=Work\nopendoro://duration?minutes=50&phase=flow")
+                code("opendoro://start   opendoro://stop   opendoro://toggle\nopendoro://skip    opendoro://reset  opendoro://show\nopendoro://title?text=Deep%20work  opendoro://tag?name=Work\nopendoro://duration?minutes=50&phase=session\nopendoro://preset?name=Deep%20work")
             }
         }
     }

@@ -3,8 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Version shown in the app; the release workflow sets VERSION from the git tag (v2.1 -> 2.1).
-VERSION="${VERSION:-2.0}"
+# Version shown in the app; the release workflow sets VERSION from the git tag (v2.1.0 -> 2.1.0).
+# Betas carry a suffix: 2.1.0-beta.1.
+VERSION="${VERSION:-2.1.0-beta.1}"
 BUILD_NUMBER="${BUILD_NUMBER:-2}"
 
 swift build -c release
@@ -33,8 +34,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleScriptEnabled</key><true/>
   <key>OSAScriptingDefinition</key><string>OpenDoro.sdef</string>
-  <key>NSAppleEventsUsageDescription</key><string>OpenDoro controls your browser's tabs to block websites during a Flow session.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>OpenDoro adds completed Flow sessions to the calendar you choose.</string>
+  <key>NSAppleEventsUsageDescription</key><string>OpenDoro controls your browser's tabs to block websites during a session.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>OpenDoro adds completed sessions to the calendar you choose.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

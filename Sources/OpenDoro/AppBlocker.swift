@@ -1,6 +1,6 @@
 import AppKit
 
-/// App blocking during a running Flow: apps on the block list are hidden as soon as
+/// App blocking during a running session: apps on the block list are hidden as soon as
 /// they come forward or launch, with a notice. Nothing is ever quit, so no work is lost.
 @MainActor
 final class AppBlocker {

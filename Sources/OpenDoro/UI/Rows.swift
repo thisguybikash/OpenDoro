@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Row components named after Flow's (StandardRow, ToggleRow, SelectionRow,
@@ -207,7 +208,11 @@ struct DetailPage<Content: View>: View {
                 Text(title).font(.system(size: 13, weight: .semibold))
                 HStack {
                     if let onBack {
-                        Button(action: onBack) {
+                        Button {
+                            // A typed number is saved when its field stops editing, so stop first.
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            onBack()
+                        } label: {
                             HStack(spacing: 3) { Image(systemName: "chevron.left"); Text("Back") }
                                 .foregroundStyle(Theme.accent)
                         }
@@ -227,5 +232,90 @@ struct DetailPage<Content: View>: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// A tag's colour as a dot, or an outline when there's no tag.
+struct TagDot: View {
+    let color: Color?
+    var size: CGFloat = 9
+
+    var body: some View {
+        Circle()
+            .fill(color ?? Color.clear)
+            .overlay(Circle().strokeBorder(Color.secondary, lineWidth: color == nil ? 1.2 : 0))
+            .frame(width: size, height: size)
+    }
+}
+
+/// Picks a tag, or none. Each menu item shows the tag's colour.
+struct TagPickerRow: View {
+    var title = "Tag"
+    let tags: [Tag]
+    @Binding var selection: UUID?
+
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 13))
+            Spacer()
+            Picker("", selection: $selection) {
+                label(nil).tag(UUID?.none)
+                ForEach(tags) { t in label(t).tag(Optional(t.id)) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 40)
+    }
+
+    private func label(_ t: Tag?) -> some View {
+        Label { Text(t?.title ?? "No Tag") } icon: { Image(nsImage: MenuDot.image(t?.color)) }
+    }
+}
+
+/// A number of minutes (or sessions): typed in, or changed with the stepper.
+struct MinutesRow: View {
+    let title: String
+    @Binding var minutes: Int
+    var range: ClosedRange<Int> = 1...90
+    var unit = "min"
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 13))
+            Spacer()
+            TextField("", value: clamped, format: .number)
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 44)
+            Stepper("", value: clamped, in: range).labelsHidden()
+            Text(unit)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .frame(width: 56, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 40)
+    }
+
+    private var clamped: Binding<Int> {
+        Binding(get: { minutes }, set: { minutes = min(range.upperBound, max(range.lowerBound, $0)) })
+    }
+}
+
+/// The durations of a session setup, shared by New Session and the preset editor.
+struct DurationRows: View {
+    @Binding var durations: DurationConfig
+
+    var body: some View {
+        MinutesRow(title: "Session", minutes: $durations.focusMinutes)
+        MinutesRow(title: "Short Break", minutes: $durations.shortBreakMinutes)
+        MinutesRow(title: "Long Break", minutes: $durations.longBreakMinutes)
+        MinutesRow(title: "Cycle", minutes: $durations.cycle, range: 1...10,
+                   unit: durations.cycle == 1 ? "session" : "sessions")
+        ToggleRow(title: "Start Breaks Automatically", isOn: $durations.startBreakAutomatically)
+        ToggleRow(title: "Start Sessions Automatically", isOn: $durations.startSessionsAutomatically)
     }
 }

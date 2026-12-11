@@ -53,6 +53,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         add(running ? "Stop" : "Start", enabled: !running || c.canStop) { [c] in c.toggle() }
         add(c.phase.isBreak ? "Skip break" : "Skip session", enabled: c.canSkip) { [c] in c.skip() }
         add("Restart cycle", enabled: c.canRestartCycle) { [c] in c.restartCycle() }
+        add("New Session…", "n", enabled: !c.isLocked) { WindowManager.shared.showNewSession() }
         m.addItem(.separator())
         add("Show Window") { WindowManager.shared.showMainWindow() }
         add("Mini Window") { WindowManager.shared.showMiniWindow() }
@@ -71,7 +72,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let time = formatTime(c.remaining)
         let showTime = c.state != .pending
         var text = showTime ? time : ""
-        if s.titleInMenuBarIcon, c.phase == .flow, showTime { text = "\(c.displayTitle) · \(time)" }
+        if s.labelInMenuBarIcon, c.phase == .focus, showTime { text = "\(c.label) · \(time)" }
         if c.state == .paused, showTime { text = "⏸ " + text }
 
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
@@ -81,7 +82,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             // Flow-style: just the time in a fixed-width capsule. Filled while running,
             // outlined while stopped or waiting to start.
             b.image = Self.pillImage(time: time, filled: c.state == .running, tint: tint)
-            let label = s.titleInMenuBarIcon && c.phase == .flow && showTime ? c.displayTitle + " " : ""
+            let label = s.labelInMenuBarIcon && c.phase == .focus && showTime ? c.label + " " : ""
             b.attributedTitle = attributed(label, NSFont.systemFont(ofSize: 13, weight: .medium), tint)
         case .default:
             b.image = symbol("timer", tint: tint)
@@ -99,7 +100,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             b.image = barImage(progress: c.progress, tint: tint)
             b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, tint)
         }
-        b.toolTip = "OpenDoro — \(c.displayTitle)"
+        b.toolTip = "OpenDoro — \(c.label)"
     }
 
     /// Capsule sized for the widest possible time, so the menu bar never shifts as digits change.

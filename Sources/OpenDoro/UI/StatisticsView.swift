@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
+/// Shared, so the Statistics tab keeps its period, filters and page while you use other tabs.
 @MainActor
 final class StatsState: ObservableObject {
+    static let shared = StatsState()
     @Published var period: StatPeriod = .week
     @Published var anchor = Date()
     @Published var unit: StatUnit = .count
@@ -11,14 +13,22 @@ final class StatsState: ObservableObject {
     @Published var page: Page = .overview
     @Published var confirmReset = false
     enum Page: Equatable { case overview, sessions, detail(UUID), add }
+
+    /// One page back, as the pages' own back buttons go (Esc).
+    func back() {
+        switch page {
+        case .detail: page = .sessions
+        case .sessions, .add: page = .overview
+        case .overview: break
+        }
+    }
 }
 
-/// Statistics in Flow's layout: back arrow, D/W/M/Y segments, "‹ range – N Flows ›",
-/// capsule bars, streak card and calendar, then the session list.
+/// Statistics in Flow's layout: D/W/M/Y segments, "‹ range – N Sessions ›", capsule bars,
+/// streak card and calendar, then the session list.
 struct StatisticsView: View {
     @ObservedObject var c: TimerController
-    var onBack: (() -> Void)?
-    @StateObject private var s = StatsState()
+    @ObservedObject private var s = StatsState.shared
 
     var body: some View {
         Group {
@@ -38,7 +48,7 @@ struct StatisticsView: View {
 
     private var filtered: [SessionRecord] {
         c.records.filter { r in
-            guard r.phase == .flow, r.completed else { return false }
+            guard r.phase == .focus, r.completed else { return false }
             if let f = s.tagFilter { return r.tagID == f }
             return true
         }
@@ -66,7 +76,7 @@ struct StatisticsView: View {
                         Spacer()
                         VStack(spacing: 2) {
                             Text(StatsMath.rangeLabel(s.period, s.anchor)).font(.system(size: 13, weight: .semibold))
-                            Text(s.unit == .count ? "\(total) \(total == 1 ? "Flow" : "Flows")" : formatMinutes(minutes * 60))
+                            Text(s.unit == .count ? "\(total) \(total == 1 ? "Session" : "Sessions")" : formatMinutes(minutes * 60))
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -88,7 +98,7 @@ struct StatisticsView: View {
                     }
 
                     HStack(spacing: 10) {
-                        statTile("Flows", "\(total)")
+                        statTile("Sessions", "\(total)")
                         statTile("Focused", formatMinutes(minutes * 60))
                         statTile("Avg / day", avgPerDay(inRange, iv))
                     }
@@ -116,17 +126,12 @@ struct StatisticsView: View {
         ZStack {
             Text("Statistics").font(.system(size: 13, weight: .semibold))
             HStack {
-                if let onBack {
-                    Button(action: onBack) { Image(systemName: "arrow.left").font(.system(size: 13, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.accent).help("Back")
-                }
                 Spacer()
                 Button { s.anchor = Date() } label: { Text("Today").font(.system(size: 12, weight: .medium)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.accent)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.leading, onBack == nil ? 0 : 60)
         .frame(height: 40)
     }
 
@@ -202,7 +207,7 @@ struct StatisticsView: View {
     }
 
     private var streakCard: some View {
-        let days = c.records.filter { $0.phase == .flow && $0.completed }.map(\.endedAt)
+        let days = c.records.filter { $0.phase == .focus && $0.completed }.map(\.endedAt)
         let st = Streaks.compute(days: days)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 16) {
@@ -220,7 +225,7 @@ struct StatisticsView: View {
                 }
             }
             StreakCalendar(days: Set(days.map { StatsMath.cal.startOfDay(for: $0) }))
-            Text("Complete at least one Flow every three days to keep your streak.")
+            Text("Complete at least one session every three days to keep your streak.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(12)
@@ -237,7 +242,7 @@ struct StatisticsView: View {
     }
 }
 
-/// Last 15 weeks as a GitHub-style grid of days with a completed Flow.
+/// Last 15 weeks as a GitHub-style grid of days with a completed session.
 struct StreakCalendar: View {
     let days: Set<Date>
     var body: some View {
@@ -283,7 +288,7 @@ struct SessionsListPage: View {
                 ToggleRow(title: "Show Incomplete Sessions", isOn: $s.showIncomplete)
             }
             if list.isEmpty {
-                Text("No sessions yet. Completed Flows and breaks appear here.").foregroundStyle(.secondary).font(.system(size: 12))
+                Text("No sessions yet. Completed sessions and breaks appear here.").foregroundStyle(.secondary).font(.system(size: 12))
             }
             ForEach(groups.keys.sorted(by: >), id: \.self) { day in
                 SettingsSection(title: df.string(from: day)) {
@@ -293,7 +298,7 @@ struct SessionsListPage: View {
                                 Circle().fill(c.tags.first { $0.id == r.tagID }?.color ?? Theme.color(for: r.phase).opacity(r.phase.isBreak ? 0.5 : 1))
                                     .frame(width: 8, height: 8)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.title).font(.system(size: 13)).foregroundStyle(r.completed ? Color.primary : Color.secondary)
+                                    Text(r.label(tag: c.tags.first { $0.id == r.tagID })).font(.system(size: 13)).foregroundStyle(r.completed ? Color.primary : Color.secondary)
                                     Text("\(tf.string(from: r.startedAt))–\(tf.string(from: r.endedAt))\(r.completed ? "" : " · incomplete")")
                                         .font(.system(size: 11)).foregroundStyle(.secondary)
                                 }
@@ -322,8 +327,8 @@ struct SessionDetailPage: View {
         return DetailPage(title: "Session", onBack: { s.page = .sessions }) {
             if let r = c.records.first(where: { $0.id == id }) {
                 SettingsSection {
-                    TextFieldWithTitleRow(title: "Title", placeholder: "Title", text: Binding(
-                        get: { r.title }, set: { v in var u = r; u.title = v; c.updateRecord(u) }))
+                    TextFieldWithTitleRow(title: "Title", placeholder: r.phase.isBreak ? r.phase.title : "None", text: Binding(
+                        get: { r.title ?? "" }, set: { v in var u = r; u.title = v.isEmpty ? nil : v; c.updateRecord(u) }))
                     SelectionRow(title: "Tag", selection: Binding(get: { r.tagID }, set: { v in var u = r; u.tagID = v; c.updateRecord(u) }),
                                  options: [nil] + c.tags.map { Optional($0.id) }) { id in c.tags.first { $0.id == id }?.title ?? "None" }
                 }
@@ -386,8 +391,8 @@ struct AddSessionPage: View {
 
     var body: some View {
         DetailPage(title: "Add Session", onBack: { s.page = .overview }) {
-            SettingsSection(footer: "Add a Flow you completed without the timer. It counts toward statistics and streaks.") {
-                TextFieldWithTitleRow(title: "Title", placeholder: "Flow", text: $n.title)
+            SettingsSection(footer: "Add a session you completed without the timer. It counts toward statistics and streaks.") {
+                TextFieldWithTitleRow(title: "Title", placeholder: "Optional", text: $n.title)
                 SelectionRow(title: "Tag", selection: $n.tagID, options: [nil] + c.tags.map { Optional($0.id) }) { id in
                     c.tags.first { $0.id == id }?.title ?? "None"
                 }
@@ -405,8 +410,7 @@ struct AddSessionPage: View {
                 Button("Cancel") { s.page = .overview }
                 Button("Add") {
                     let secs = TimeInterval(n.minutes * 60)
-                    let t = n.title.trimmingCharacters(in: .whitespaces)
-                    c.addRecord(SessionRecord(phase: .flow, title: t.isEmpty ? "Flow" : t, tagID: n.tagID, startedAt: n.start,
+                    c.addRecord(SessionRecord(phase: .focus, title: normalizedTitle(n.title), tagID: n.tagID, startedAt: n.start,
                                               endedAt: n.start.addingTimeInterval(secs), plannedSeconds: secs, focusedSeconds: secs, completed: true))
                     s.page = .overview
                 }

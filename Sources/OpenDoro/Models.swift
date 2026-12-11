@@ -31,16 +31,16 @@ enum WebListType: String, Codable, CaseIterable, Identifiable {
 }
 
 struct DurationConfig: Codable, Equatable, Hashable {
-    var flowMinutes: Int = 25
+    var focusMinutes: Int = 25
     var shortBreakMinutes: Int = 5
     var longBreakMinutes: Int = 30
     var cycle: Int = 4
     var startBreakAutomatically = false
-    var startFlowAutomatically = false
+    var startSessionsAutomatically = false
 
     func minutes(for p: Phase) -> Int {
         switch p {
-        case .flow: return flowMinutes
+        case .focus: return focusMinutes
         case .shortBreak: return shortBreakMinutes
         case .longBreak: return longBreakMinutes
         }
@@ -48,20 +48,47 @@ struct DurationConfig: Codable, Equatable, Hashable {
     mutating func set(_ m: Int, for p: Phase) {
         let v = min(90, max(1, m))
         switch p {
-        case .flow: flowMinutes = v
+        case .focus: focusMinutes = v
         case .shortBreak: shortBreakMinutes = v
         case .longBreak: longBreakMinutes = v
         }
     }
 
     static let presetMinutes: [Phase: [Int]] = [
-        .flow: [15, 20, 25, 30, 45, 50, 60, 90],
+        .focus: [15, 20, 25, 30, 45, 50, 60, 90],
         .shortBreak: [5, 10],
         .longBreak: [15, 20, 30],
     ]
 }
 
+/// Old key names, from before "Flow" was renamed to "Session". Read only, never written.
+private enum LegacyKeys: String, CodingKey {
+    case flowMinutes, startFlowAutomatically, flowCompleteSound, titleInMenuBarIcon
+}
+
+extension DurationConfig {
+    // Tolerant decoding: new key, then the pre-rename key, then the default.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: LegacyKeys.self)
+        let d = DurationConfig()
+        func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
+        func v<T: Decodable>(_ k: CodingKeys, _ legacy: LegacyKeys, _ def: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: k)) ?? (try? old.decodeIfPresent(T.self, forKey: legacy)) ?? def
+        }
+        focusMinutes = v(.focusMinutes, .flowMinutes, d.focusMinutes)
+        shortBreakMinutes = v(.shortBreakMinutes, d.shortBreakMinutes)
+        longBreakMinutes = v(.longBreakMinutes, d.longBreakMinutes)
+        cycle = v(.cycle, d.cycle)
+        startBreakAutomatically = v(.startBreakAutomatically, d.startBreakAutomatically)
+        startSessionsAutomatically = v(.startSessionsAutomatically, .startFlowAutomatically, d.startSessionsAutomatically)
+    }
+}
+
 struct AppSettings: Codable, Equatable {
+    /// Version of the saved data layout (see `Migration`).
+    static let currentSchemaVersion = 3
+    var schemaVersion = AppSettings.currentSchemaVersion
     // Sessions
     var durations = DurationConfig()
     var enableCommitmentMode = false
@@ -74,16 +101,15 @@ struct AppSettings: Codable, Equatable {
     var appearance: AppearanceMode = .system
     var fullscreenAtStartOfBreak = false
     var hideWindowOnTimerStart = false
-    var openStatisticsAsSeparateWindow = false
     var keepWindowOnTop = false
     // Menu bar
     var menuBarIconStyle: MenuBarIconStyle = .pill
     var menuBarPillMigrated = true
     var coloredMenuBarIcon = true
-    var titleInMenuBarIcon = false
+    var labelInMenuBarIcon = false
     // Notifications and sound
     var allowNotifications = true
-    var flowCompleteSound = "Glass"
+    var sessionCompleteSound = "Glass"
     var breakCompleteSound = "Hero"
     var notificationsVolume: Double = 0.8
     var showMotivationalQuotes = true
@@ -108,8 +134,14 @@ struct AppSettings: Codable, Equatable {
     // Tolerant decoding: unknown/missing keys fall back to defaults.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: LegacyKeys.self)
         let d = AppSettings()
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
+        func v<T: Decodable>(_ k: CodingKeys, _ legacy: LegacyKeys, _ def: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: k)) ?? (try? old.decodeIfPresent(T.self, forKey: legacy)) ?? def
+        }
+        // Settings saved before versioning count as version 1.
+        schemaVersion = v(.schemaVersion, 1)
         durations = v(.durations, d.durations)
         enableCommitmentMode = v(.enableCommitmentMode, d.enableCommitmentMode)
         launchAtLogin = v(.launchAtLogin, d.launchAtLogin)
@@ -119,7 +151,6 @@ struct AppSettings: Codable, Equatable {
         appearance = v(.appearance, d.appearance)
         fullscreenAtStartOfBreak = v(.fullscreenAtStartOfBreak, d.fullscreenAtStartOfBreak)
         hideWindowOnTimerStart = v(.hideWindowOnTimerStart, d.hideWindowOnTimerStart)
-        openStatisticsAsSeparateWindow = v(.openStatisticsAsSeparateWindow, d.openStatisticsAsSeparateWindow)
         keepWindowOnTop = v(.keepWindowOnTop, d.keepWindowOnTop)
         menuBarIconStyle = v(.menuBarIconStyle, d.menuBarIconStyle)
         // One-time switch to the new pill timer for settings saved before it existed.
@@ -127,9 +158,9 @@ struct AppSettings: Codable, Equatable {
         if !menuBarPillMigrated { menuBarIconStyle = .pill; menuBarPillMigrated = true }
         glowScreenEdgesOnCompletion = v(.glowScreenEdgesOnCompletion, d.glowScreenEdgesOnCompletion)
         coloredMenuBarIcon = v(.coloredMenuBarIcon, d.coloredMenuBarIcon)
-        titleInMenuBarIcon = v(.titleInMenuBarIcon, d.titleInMenuBarIcon)
+        labelInMenuBarIcon = v(.labelInMenuBarIcon, .titleInMenuBarIcon, d.labelInMenuBarIcon)
         allowNotifications = v(.allowNotifications, d.allowNotifications)
-        flowCompleteSound = v(.flowCompleteSound, d.flowCompleteSound)
+        sessionCompleteSound = v(.sessionCompleteSound, .flowCompleteSound, d.sessionCompleteSound)
         breakCompleteSound = v(.breakCompleteSound, d.breakCompleteSound)
         notificationsVolume = v(.notificationsVolume, d.notificationsVolume)
         showMotivationalQuotes = v(.showMotivationalQuotes, d.showMotivationalQuotes)
@@ -148,14 +179,13 @@ struct AppSettings: Codable, Equatable {
     }
 }
 
-// MARK: - Tags and presets
+// MARK: - Tags
 
+/// A name and a colour for grouping sessions. Durations live in presets (Presets.swift).
 struct Tag: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var title: String
     var colorHex: String
-    var usePreset = false
-    var preset = DurationConfig()
 
     var color: Color { Color(hex: colorHex) }
 
@@ -172,7 +202,8 @@ struct Tag: Codable, Identifiable, Equatable, Hashable {
 struct SessionRecord: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var phase: Phase
-    var title: String
+    /// nil for an untitled session and for breaks.
+    var title: String?
     var tagID: UUID?
     var startedAt: Date
     var endedAt: Date
@@ -183,6 +214,12 @@ struct SessionRecord: Codable, Identifiable, Equatable, Hashable {
 
     /// Wall-clock length including stops ("Duration With Interruptions").
     var durationWithInterruptions: TimeInterval { endedAt.timeIntervalSince(startedAt) }
+
+    /// Name for lists: the title, else the tag's name (or "Session"), or the break's name.
+    func label(tag: Tag?) -> String {
+        if let t = normalizedTitle(title) { return t }
+        return phase.isBreak ? phase.title : tag?.title ?? phase.title
+    }
 }
 
 // MARK: - Persistence (JSON files in Application Support)
@@ -202,12 +239,40 @@ enum Store {
         return try? dec.decode(T.self, from: data)
     }
 
+    static func exists(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: directory.appendingPathComponent(name + ".json").path)
+    }
+
+    /// Whether anything besides settings was saved here. Older versions only wrote
+    /// settings.json after a setting changed, so its absence alone doesn't mean a new install.
+    static var hasSavedData: Bool { ["tags", "sessions", "state"].contains(where: exists) }
+
     static func save<T: Encodable>(_ value: T?, _ name: String) {
         let url = directory.appendingPathComponent(name + ".json")
         guard let value else { try? FileManager.default.removeItem(at: url); return }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         if let data = try? enc.encode(value) { try? data.write(to: url, options: .atomic) }
+    }
+
+    /// Copies every saved JSON file into `Backup-<timestamp>/` before a data upgrade.
+    /// Returns false if any copy failed, so the caller can skip the upgrade and retry later.
+    @discardableResult
+    static func backUp(label: String, now: Date = Date()) -> Bool {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter({ $0.pathExtension == "json" }), !files.isEmpty else { return true }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd-HHmmss"
+        let dir = directory.appendingPathComponent("Backup-\(f.string(from: now))-\(label)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for file in files { try fm.copyItem(at: file, to: dir.appendingPathComponent(file.lastPathComponent)) }
+            return true
+        } catch {
+            return false
+        }
     }
 }
 
@@ -256,7 +321,7 @@ enum Quotes {
         "Focus is a muscle. You just trained it.",
         "Done is a feeling worth collecting.",
         "One clear block of time beats a scattered day.",
-        "Rest well; the next Flow will thank you.",
+        "Rest well; the next session will thank you.",
         "Progress over perfection.",
         "Your attention is your most valuable resource.",
         "Deep work, then a deep breath.",

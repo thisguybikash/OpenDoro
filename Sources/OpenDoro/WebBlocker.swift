@@ -17,7 +17,7 @@ struct Browser: Identifiable, Hashable {
     ]
 }
 
-/// Website blocking the way Flow does it: every couple of seconds during a running Flow,
+/// Website blocking the way Flow does it: every couple of seconds during a running session,
 /// AppleScript rewrites the URL of every matching tab in each running, selected browser
 /// to a local "blocked" page. Block mode matches listed entries; Allow mode matches
 /// everything that isn't listed. Browsers that aren't running are never launched.
@@ -157,8 +157,8 @@ final class WebBlocker {
     .dot{width:64px;height:64px;border-radius:50%;margin:0 auto 20px;background:var(--accent);opacity:.9}
     h1{font-size:22px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:0}
     </style></head><body><div class="c"><div class="dot"></div>
-    <h1>This site is blocked during your Flow</h1>
-    <p>You chose to make time for what matters. It'll be here after the session.</p>
+    <h1>This site is blocked during your session</h1>
+    <p>You chose to make time for what matters. It'll still be here afterwards.</p>
     </div></body></html>
     """
 }

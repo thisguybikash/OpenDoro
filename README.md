@@ -58,14 +58,19 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
 ## Features
 
 - **Timer:**
-  - Flow, short break and long break in a cycle (1–10 Flows), with cycle dots and previous/next.
-  - Stop keeps the remaining time; skip, restart cycle, session titles.
+  - Session, short break and long break in a cycle (1–10 sessions), with cycle dots and previous/next.
+  - Stop keeps the remaining time; skip and restart cycle.
   - Change the duration by clicking the time; custom durations from 1 to 90 minutes.
-  - Auto-start breaks and Flows.
-- **Commitment Mode:** you can't stop, skip or restart a running Flow.
-- **Tags:** add, edit, reorder and delete tags with colours. A tag can carry a preset (durations, cycle and auto-start) that applies while the tag is selected.
+  - Auto-start breaks and sessions.
+- **Sessions and presets:**
+  - The main window shows the session's tag, with its title underneath.
+  - New Session (⌘N or +): a sheet with an optional title, a tag and its own durations, kept as a preset if you like.
+  - Sessions started with a title or custom durations go into Recents (the last 6); pin any of them as a preset.
+  - Presets and recents are listed under the timer and in the menu on the tag; start one, or switch the session in progress to it. Reorder and edit them in Settings → Presets.
+- **Commitment Mode:** you can't stop, skip or restart a running session.
+- **Tags:** add, edit, reorder and delete tags with colours.
 - **App & Web Blocker:**
-  - Apps are hidden while a Flow runs.
+  - Apps are hidden while a session runs.
   - Websites are blocked in Safari, Chrome, Edge, Brave, Vivaldi, Opera, Sidekick and Arc.
   - Block or Allow list; keywords, with `*` for an exact URL.
   - macOS asks once per browser for Automation permission.
@@ -74,16 +79,17 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - Streaks and a streak calendar.
   - All sessions: details, interruptions, edit, delete, add, and show incomplete sessions.
   - Export as CSV or text; reset.
-- **Screen edge glow:** the edges of every screen glow briefly when a Flow or break ends.
-- **Notifications:** Flow and break sounds, volume, motivational quotes, and a ticking metronome.
+- **Screen edge glow:** the edges of every screen glow briefly when a session or break ends.
+- **Notifications:** session and break sounds, volume, motivational quotes, and a ticking metronome.
 - **Windows:**
-  - Main card, mini window, fullscreen break, statistics inline or in a separate window.
+  - One main window with Timer, Statistics and Settings tabs in its toolbar (⌘1–3), plus a mini window and a fullscreen break.
+  - The timer is a ring that empties as time runs out, with the time it ends.
   - Keep on top, and hide the window when the timer starts.
 - **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured icon during breaks; session title in the menu bar.
 - **Launch:** at login, show the window, reset the cycle, start the timer.
-- **Calendar sync:** completed Flows are added to a calendar you choose.
-- **Shortcuts:** Space, Esc and ⌘, locally, plus four recordable global hotkeys.
-- **Automation:** an AppleScript dictionary (`start`, `stop`, `skip`, `getTimerStatus`, `setDuration 50 for "flow"`, …) and `opendoro://` URLs.
+- **Calendar sync:** completed sessions are added to a calendar you choose.
+- **Shortcuts:** Space, Esc, ⌘N, ⌘1–3, ⌘, and ⌘W locally, plus four recordable global hotkeys.
+- **Automation:** an AppleScript dictionary (`start`, `stop`, `skip`, `getTimerStatus`, `setDuration 50 for "session"`, `startPreset "Deep work"`, …) and `opendoro://` URLs.
 
 Not included, because these need Apple developer signing or other platforms: iCloud Timer Sync, Apple Health, Widgets and Live Activity.
 

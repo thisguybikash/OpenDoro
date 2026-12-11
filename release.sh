@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Publish a GitHub release from this Mac: ./release.sh 2.1
+# Publish a GitHub release from this Mac: ./release.sh 2.1.0, or ./release.sh 2.1.0-beta.1 for a beta.
 # Runs the self-test, builds OpenDoro-<version>.dmg and creates release v<version> with the DMG attached.
+# The release text is the version's section of CHANGELOG.md. A beta is published as a pre-release.
 # The release creates the tag on GitHub, so the release workflow sees it is already published and skips.
 # Add --dry-run to run every check and build the DMG without publishing.
 set -euo pipefail
@@ -12,7 +13,7 @@ for a in "$@"; do
   if [[ "$a" == --dry-run ]]; then DRY_RUN=1; else ARGS+=("$a"); fi
 done
 if (( ${#ARGS} != 1 )); then
-  echo "Usage: ./release.sh <version> [--dry-run]   e.g. ./release.sh 2.1" >&2
+  echo "Usage: ./release.sh <version> [--dry-run]   e.g. ./release.sh 2.1.0 or 2.1.0-beta.1" >&2
   exit 1
 fi
 VERSION="${ARGS[1]#v}"
@@ -20,7 +21,11 @@ TAG="v$VERSION"
 
 fail() { echo "release.sh: $1" >&2; exit 1; }
 
-[[ "$VERSION" =~ '^[0-9]+(\.[0-9]+){1,2}$' ]] || fail "version must look like 2.1 or 2.1.3, got '$VERSION'"
+[[ "$VERSION" =~ '^[0-9]+(\.[0-9]+){1,2}(-beta\.[0-9]+)?$' ]] || fail "version must look like 2.1.0 or 2.1.0-beta.1, got '$VERSION'"
+NOTES="$(./changelog-section.sh "$VERSION")"
+[[ -n "$NOTES" ]] || fail "CHANGELOG.md has no section for $VERSION"
+PRERELEASE=()
+[[ "$VERSION" == *-* ]] && PRERELEASE=(--prerelease)
 command -v gh >/dev/null || fail "GitHub CLI (gh) is not installed"
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in; run: gh auth login"
 
@@ -49,6 +54,6 @@ echo "==> Publishing $TAG"
 gh release create "$TAG" "$DMG" \
   --target "$(git rev-parse HEAD)" \
   --title "OpenDoro $TAG" \
-  --generate-notes
+  --notes "$NOTES" "${PRERELEASE[@]}"
 git fetch --quiet --tags origin
 echo "Published $TAG"
