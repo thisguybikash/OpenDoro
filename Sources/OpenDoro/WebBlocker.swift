@@ -149,8 +149,8 @@ final class WebBlocker {
     <!doctype html><html><head><meta charset="utf-8"><title>Blocked by OpenDoro</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <style>
-    :root{color-scheme:light dark;--bg:#F4F7F5;--fg:#1d2b26;--muted:#5d6f68;--accent:#3F7363}
-    @media (prefers-color-scheme:dark){:root{--bg:#141a18;--fg:#e8efec;--muted:#9fb1aa;--accent:#7fb8a4}}
+    :root{color-scheme:light dark;--bg:#FAF8FF;--fg:#1F1A2B;--muted:#635C73;--accent:#7C3AED}
+    @media (prefers-color-scheme:dark){:root{--bg:#16141C;--fg:#EEEAF5;--muted:#A9A2B8;--accent:#B180FF}}
     body{margin:0;height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);
     font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
     .c{text-align:center;max-width:420px;padding:24px}

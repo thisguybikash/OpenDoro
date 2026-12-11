@@ -39,12 +39,14 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate, NSToolbarI
             let g = NSToolbarItemGroup(itemIdentifier: id, titles: MainRoute.Tab.allCases.map(\.title), selectionMode: .selectOne,
                                        labels: nil, target: self, action: #selector(tabChosen(_:)))
             g.controlRepresentation = .expanded
+            // One glass capsule around all three tabs, as in Apple's own apps on macOS 26.
+            if #available(macOS 26, *) { g.isBordered = true }
             g.selectedIndex = MainRoute.shared.tab.rawValue
             tabs = g
             return g
         case moreID:
             let i = NSMenuToolbarItem(itemIdentifier: id)
-            i.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")
+            i.image = Icon.more.image(size: 18)
             i.label = "More"
             i.toolTip = "More"
             i.showsIndicator = false
@@ -55,7 +57,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate, NSToolbarI
             return i
         case newSessionID:
             let i = NSToolbarItem(itemIdentifier: id)
-            i.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Session")
+            i.image = Icon.plus.image(size: 18)
             i.label = "New Session"
             i.toolTip = "New Session (⌘N)"
             i.isBordered = true

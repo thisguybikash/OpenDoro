@@ -128,12 +128,14 @@ struct TimerCard: View {
 
     private var cycleControls: some View {
         HStack(spacing: 12) {
-            Button { c.previous() } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.plain).disabled(!c.canNavigate).opacity(c.canNavigate ? 0.6 : 0.2)
+            Button { c.previous() } label: { IconView(.chevronLeft, size: 16, weight: 1.6) }
+                .cycleButtonStyle(enabled: c.canNavigate)
+                .disabled(!c.canNavigate)
                 .help("Previous session")
             CycleDots(c: c)
-            Button { c.next() } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.plain).disabled(!c.canNavigate).opacity(c.canNavigate ? 0.6 : 0.2)
+            Button { c.next() } label: { IconView(.chevronRight, size: 16, weight: 1.6) }
+                .cycleButtonStyle(enabled: c.canNavigate)
+                .disabled(!c.canNavigate)
                 .help("Next session")
         }
         .font(.system(size: 10, weight: .bold))
@@ -145,11 +147,11 @@ struct TimerCard: View {
         let running = c.state == .running
         return HStack(spacing: 12) {
             Button { c.skip() } label: { Text("Skip").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered)
+                .glassButtonStyle()
                 .disabled(!c.canSkip)
                 .help(c.canSkip ? (c.phase.isBreak ? "Skip break" : "Skip session") : "Commitment Mode is on")
             Button { c.toggle() } label: { Text(running ? "Stop" : "Start").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
+                .glassButtonStyle(prominent: true)
                 .tint(tint)
                 .disabled(running && !c.canStop)
                 .help(running ? (c.canStop ? "Stop" : "Commitment Mode is on") : "Start")
@@ -206,11 +208,12 @@ struct SessionMenu: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 200)
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+            IconView(.chevronDown, size: 12, weight: 1.6).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .background(Capsule().fill((tag?.color ?? Color.secondary).opacity(tag == nil ? 0.1 : 0.15)))
+        .glassCapsule(tint: tag?.color, fallbackFill: (tag?.color ?? Color.secondary).opacity(tag == nil ? 0.1 : 0.15),
+                      interactive: !c.isLocked)
         .contentShape(Capsule())
         .opacity(c.isLocked ? 0.6 : 1)
     }
@@ -302,10 +305,11 @@ struct MiniView: View {
     var body: some View {
         HStack(spacing: 10) {
             Button { c.toggle() } label: {
-                Image(systemName: c.state == .running ? "stop.fill" : "play.fill")
+                IconView(c.state == .running ? .stop : .play, size: 15, weight: 1.6)
                     .foregroundStyle(Theme.color(for: c.phase))
+                    .offset(x: c.state == .running ? 0 : 1)   // a triangle looks centred a point toward its tip
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.color(for: c.phase).opacity(0.14)))
+                    .glassCircle(fallbackFill: Theme.color(for: c.phase).opacity(0.14))
             }
             .buttonStyle(.plain)
             .disabled(c.state == .running && !c.canStop)
@@ -314,7 +318,7 @@ struct MiniView: View {
                 Text(formatTime(c.remaining)).font(.system(size: 20, weight: .medium)).monospacedDigit()
             }
             Spacer()
-            Button { WindowManager.shared.showMainWindow() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+            Button { WindowManager.shared.showMainWindow() } label: { IconView(.fullScreen, size: 15) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Open main window")
         }
         .padding(.horizontal, 12)
@@ -324,11 +328,24 @@ struct MiniView: View {
     }
 }
 
+private extension View {
+    /// Previous and next session: small glass circles on macOS 26; dimmed plain chevrons before.
+    @ViewBuilder func cycleButtonStyle(enabled: Bool) -> some View {
+        if #available(macOS 26, *) {
+            glassIconButtonStyle().controlSize(.small).foregroundStyle(.secondary)
+        } else {
+            buttonStyle(.plain).opacity(enabled ? 0.6 : 0.2)
+        }
+    }
+
+}
+
 struct FullscreenBreakView: View {
     @ObservedObject var c: TimerController
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(hex: "1E3B33"), Color(hex: "3F7363")], startPoint: .top, endPoint: .bottom)
+            // Deep indigo at the top to the icon's violet below; white text reads on both (17.6:1, 8.7:1).
+            LinearGradient(colors: [Color(hex: "1F0A47"), Color(hex: "5B1FC2")], startPoint: .top, endPoint: .bottom)
             WavesBackground().opacity(0.25)
             VStack(spacing: 18) {
                 Text(c.phase.title).font(.system(size: 28, weight: .medium)).foregroundStyle(.white.opacity(0.85))
@@ -341,6 +358,8 @@ struct FullscreenBreakView: View {
                     Button("Close") { WindowManager.shared.closeFullscreenBreak() }
                 }
                 .controlSize(.large)
+                .clearGlassButtonStyle()
+                .environment(\.colorScheme, .dark)   // the break screen is always dark: white labels in light mode too
                 .padding(.top, 10)
             }
         }

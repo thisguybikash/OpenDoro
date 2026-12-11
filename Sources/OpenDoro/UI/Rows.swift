@@ -21,8 +21,7 @@ struct SettingsSection<Content: View>: View {
             VStack(spacing: 0) {
                 _VariadicView.Tree(DividedLayout()) { content }
             }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+            .cardSurface()
             if let footer {
                 Text(footer)
                     .font(.system(size: 11))
@@ -45,27 +44,24 @@ struct DividedLayout: _VariadicView_MultiViewRoot {
     }
 }
 
+/// A row's icon: a bare stroke glyph, always the same grey, whatever the row's state.
 struct RowIcon: View {
-    let systemImage: String
-    var color: Color = Theme.accent
+    let icon: Icon
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white)
+        IconView(icon, size: 18)
+            .foregroundStyle(.secondary)
             .frame(width: 22, height: 22)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(color))
     }
 }
 
 struct RowLabel: View {
     let title: String
     var description: String?
-    var systemImage: String?
-    var iconColor: Color = Theme.accent
+    var icon: Icon?
 
     var body: some View {
         HStack(spacing: 10) {
-            if let systemImage { RowIcon(systemImage: systemImage, color: iconColor) }
+            if let icon { RowIcon(icon: icon) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13))
                 if let description {
@@ -81,8 +77,7 @@ struct RowLabel: View {
 struct StandardRow: View {
     let title: String
     var value: String?
-    var systemImage: String?
-    var iconColor: Color = Theme.accent
+    var icon: Icon?
     var chevron = true
     var role: ButtonRole?
     let action: () -> Void
@@ -90,11 +85,11 @@ struct StandardRow: View {
     var body: some View {
         Button(role: role, action: action) {
             HStack {
-                RowLabel(title: title, systemImage: systemImage, iconColor: iconColor)
+                RowLabel(title: title, icon: icon)
                     .foregroundStyle(role == .destructive ? Color.red : Color.primary)
                 Spacer()
                 if let value { Text(value).foregroundStyle(.secondary).font(.system(size: 13)) }
-                if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary) }
+                if chevron { IconView(.chevronRight, size: 14).foregroundStyle(.tertiary) }
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 40)
@@ -107,13 +102,12 @@ struct StandardRow: View {
 struct ToggleRow: View {
     let title: String
     var description: String?
-    var systemImage: String?
-    var iconColor: Color = Theme.accent
+    var icon: Icon?
     @Binding var isOn: Bool
 
     var body: some View {
         HStack {
-            RowLabel(title: title, description: description, systemImage: systemImage, iconColor: iconColor)
+            RowLabel(title: title, description: description, icon: icon)
             Spacer(minLength: 12)
             Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Theme.accent).controlSize(.small)
         }
@@ -125,21 +119,21 @@ struct ToggleRow: View {
 
 struct SelectionRow<T: Hashable>: View {
     let title: String
-    var systemImage: String?
-    var iconColor: Color = Theme.accent
+    var icon: Icon?
     @Binding var selection: T
     let options: [T]
     let label: (T) -> String
 
     var body: some View {
         HStack {
-            RowLabel(title: title, systemImage: systemImage, iconColor: iconColor)
+            RowLabel(title: title, icon: icon)
             Spacer()
             Picker("", selection: $selection) {
                 ForEach(options, id: \.self) { Text(label($0)).tag($0) }
             }
             .labelsHidden()
             .pickerStyle(.menu)
+            .tint(Theme.accentText)   // the menu shows its value in the tint, so it needs text contrast
             .fixedSize()
         }
         .padding(.horizontal, 12)
@@ -179,16 +173,16 @@ struct TextFieldWithTitleRow: View {
 
 struct SliderRow: View {
     let title: String
-    var systemImage: String?
+    var icon: Icon?
     @Binding var value: Double
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            RowLabel(title: title, systemImage: systemImage)
+            RowLabel(title: title, icon: icon)
             HStack(spacing: 8) {
-                Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
+                IconView(.volumeLow, size: 14).foregroundStyle(.secondary)
                 Slider(value: $value, in: 0...1).tint(Theme.accent)
-                Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
+                IconView(.volumeHigh, size: 14).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 12)
@@ -203,35 +197,48 @@ struct DetailPage<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                HStack {
-                    if let onBack {
-                        Button {
-                            // A typed number is saved when its field stops editing, so stop first.
-                            NSApp.keyWindow?.makeFirstResponder(nil)
-                            onBack()
-                        } label: {
-                            HStack(spacing: 3) { Image(systemName: "chevron.left"); Text("Back") }
-                                .foregroundStyle(Theme.accent)
-                        }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut("[", modifiers: .command)
-                    }
-                    Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) { content }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .glassBar(.top) { header }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// The title, with Back at the left: a round glass button on macOS 26, "‹ Back" before.
+    private var header: some View {
+        ZStack {
+            Text(title).font(.system(size: 13, weight: .semibold))
+            HStack {
+                if let onBack {
+                    Button {
+                        // A typed number is saved when its field stops editing, so stop first.
+                        NSApp.keyWindow?.makeFirstResponder(nil)
+                        onBack()
+                    } label: { BackLabel() }
+                    .glassIconButtonStyle()
+                    .keyboardShortcut("[", modifiers: .command)
+                    .help("Back")
                 }
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) { content }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer()
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+    }
+}
+
+/// A chevron in a glass circle on macOS 26; "‹ Back" in the accent colour before.
+private struct BackLabel: View {
+    var body: some View {
+        if #available(macOS 26, *) {
+            IconView(.chevronLeft, size: 16, weight: 1.7)
+                .accessibilityLabel("Back")
+        } else {
+            HStack(spacing: 2) { IconView(.chevronLeft, size: 14, weight: 1.6); Text("Back") }
+                .foregroundStyle(Theme.accentText)
+        }
     }
 }
 
@@ -264,6 +271,7 @@ struct TagPickerRow: View {
             }
             .labelsHidden()
             .pickerStyle(.menu)
+            .tint(Theme.accentText)   // the menu shows its value in the tint, so it needs text contrast
             .fixedSize()
         }
         .padding(.horizontal, 12)

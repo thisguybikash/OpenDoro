@@ -95,12 +95,14 @@ Not included, because these need Apple developer signing or other platforms: iCl
 
 ## Requirements
 
-macOS 14 or later and the Swift command line tools (`xcode-select --install`). Xcode isn't needed.
+The app runs on macOS 14 or later. Building it needs the Swift command line tools (`xcode-select --install`) with the macOS 26 SDK or later, for Liquid Glass. Xcode isn't needed.
 The build is ad-hoc signed, so on first launch you need to allow it in **System Settings → Privacy & Security**.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Icons are from [Hugeicons](https://hugeicons.com) (`@hugeicons/core-free-icons`, stroke-rounded), MIT licence, Copyright (c) 2025 Hugeicons.
 
 OpenDoro is an independent project. It isn't affiliated with or endorsed by Flow (Yugen GmbH) or Raycast,
 and it contains none of their code or assets.

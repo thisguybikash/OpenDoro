@@ -85,10 +85,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             let label = s.labelInMenuBarIcon && c.phase == .focus && showTime ? c.label + " " : ""
             b.attributedTitle = attributed(label, NSFont.systemFont(ofSize: 13, weight: .medium), tint)
         case .default:
-            b.image = symbol("timer", tint: tint)
+            b.image = symbol(running: c.state == .running, tint: tint)
             b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, tint)
         case .classic:
-            b.image = showTime ? nil : symbol("timer", tint: tint)
+            b.image = showTime ? nil : symbol(running: c.state == .running, tint: tint)
             b.attributedTitle = attributed(text, font, tint)
         case .solid:
             b.image = solidImage(text.isEmpty ? formatTime(c.remaining) : text, font: font, tint: tint)
@@ -140,9 +140,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return NSAttributedString(string: s, attributes: a)
     }
 
-    private func symbol(_ name: String, tint: NSColor?) -> NSImage? {
-        let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: "OpenDoro")?.withSymbolConfiguration(cfg) else { return nil }
+    /// The hourglass, a touch heavier while the timer runs.
+    private func symbol(running: Bool, tint: NSColor?) -> NSImage? {
+        let img = Icon.hourglass.image(size: 16, weight: running ? 1.8 : 1.4).copy() as! NSImage
+        img.accessibilityDescription = "OpenDoro"
         if let tint { return img.tinted(tint) }
         img.isTemplate = true
         return img

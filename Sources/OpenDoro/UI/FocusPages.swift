@@ -29,7 +29,7 @@ struct BlockerPage: View {
     private var apps: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsSection(footer: "Apps on the list are hidden whenever they come forward during a running session — not during a break or while the timer is stopped.") {
-                ToggleRow(title: "Block Apps", systemImage: "app.badge", isOn: $c.settings.enableAppBlocking)
+                ToggleRow(title: "Block Apps", icon: .apps, isOn: $c.settings.enableAppBlocking)
             }
             SettingsSection(title: "Block List") {
                 ForEach(c.settings.blockedAppBundleIDs, id: \.self) { id in
@@ -37,13 +37,11 @@ struct BlockerPage: View {
                         Image(nsImage: appIcon(id)).resizable().frame(width: 22, height: 22)
                         Text(appName(id)).font(.system(size: 13))
                         Spacer()
-                        Button { c.settings.blockedAppBundleIDs.removeAll { $0 == id } } label: {
-                            Image(systemName: "minus.circle.fill").foregroundStyle(.red)
-                        }.buttonStyle(.plain).help("Remove")
+                        RemoveButton { c.settings.blockedAppBundleIDs.removeAll { $0 == id } }
                     }
                     .padding(.horizontal, 12).frame(minHeight: 40)
                 }
-                StandardRow(title: "Add Apps…", systemImage: "plus", chevron: false) { pickApps() }
+                StandardRow(title: "Add Apps…", icon: .plus, chevron: false) { pickApps() }
             }
         }
     }
@@ -53,8 +51,8 @@ struct BlockerPage: View {
             SettingsSection(footer: c.settings.webListType == .block
                             ? "URLs on the list are blocked during a session, not during a break or when the timer is stopped."
                             : "Only URLs on the list can be opened during a session.") {
-                ToggleRow(title: "Block Websites", systemImage: "globe", isOn: $c.settings.enableWebBlocking)
-                SelectionRow(title: "List Type", systemImage: "list.bullet", selection: $c.settings.webListType,
+                ToggleRow(title: "Block Websites", icon: .globe, isOn: $c.settings.enableWebBlocking)
+                SelectionRow(title: "List Type", icon: .list, selection: $c.settings.webListType,
                              options: WebListType.allCases) { $0.title }
             }
             SettingsSection(title: c.settings.webListType == .block ? "Block List" : "Allow List",
@@ -63,15 +61,16 @@ struct BlockerPage: View {
                     HStack {
                         Text(e).font(.system(size: 13))
                         Spacer()
-                        Button { c.settings.webEntries.removeAll { $0 == e } } label: {
-                            Image(systemName: "minus.circle.fill").foregroundStyle(.red)
-                        }.buttonStyle(.plain).help("Remove")
+                        RemoveButton { c.settings.webEntries.removeAll { $0 == e } }
                     }
                     .padding(.horizontal, 12).frame(minHeight: 36)
                 }
                 HStack {
                     TextFieldRow(placeholder: "Enter website name", text: $newEntry.value, onSubmit: addEntry)
-                    Button("Add", action: addEntry).disabled(newEntry.value.trimmingCharacters(in: .whitespaces).isEmpty).padding(.trailing, 10)
+                    Button("Add", action: addEntry)
+                        .glassButtonStyle()
+                        .controlSize(.small)
+                        .disabled(newEntry.value.trimmingCharacters(in: .whitespaces).isEmpty).padding(.trailing, 10)
                 }
             }
             SettingsSection(title: "Browsers",
@@ -101,7 +100,7 @@ struct BlockerPage: View {
 
     private func appIcon(_ id: String) -> NSImage {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
-            return NSImage(systemSymbolName: "app", accessibilityDescription: nil) ?? NSImage()
+            return Icon.appWindow.image(size: 20)
         }
         return NSWorkspace.shared.icon(forFile: url.path)
     }
@@ -139,15 +138,15 @@ struct TagsPage: View {
                         Circle().fill(t.color).frame(width: 12, height: 12)
                         Text(t.title).font(.system(size: 13))
                         Spacer()
-                        Button { move(i, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.plain).disabled(i == 0).foregroundStyle(.secondary)
-                        Button { move(i, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.plain).disabled(i == c.tags.count - 1).foregroundStyle(.secondary)
-                        Button { nav.push(.tagEdit(t.id)) } label: { Image(systemName: "chevron.right") }.buttonStyle(.plain).foregroundStyle(.tertiary)
+                        RowIconButton(icon: .chevronUp, help: "Move Up") { move(i, -1) }.disabled(i == 0)
+                        RowIconButton(icon: .chevronDown, help: "Move Down") { move(i, 1) }.disabled(i == c.tags.count - 1)
+                        Button { nav.push(.tagEdit(t.id)) } label: { IconView(.chevronRight, size: 14) }.buttonStyle(.plain).foregroundStyle(.tertiary)
                     }
                     .padding(.horizontal, 12).frame(minHeight: 40)
                     .contentShape(Rectangle())
                     .onTapGesture { nav.push(.tagEdit(t.id)) }
                 }
-                StandardRow(title: "Add Tag", systemImage: "plus", chevron: false) {
+                StandardRow(title: "Add Tag", icon: .plus, chevron: false) {
                     let t = Tag(title: "New Tag", colorHex: Tag.palette[c.tags.count % Tag.palette.count])
                     c.tags.append(t)
                     nav.push(.tagEdit(t.id))
@@ -224,13 +223,11 @@ struct PresetsPage: View {
                 }
                 ForEach(Array(pinned.enumerated()), id: \.element.id) { i, p in
                     PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
-                        Button { c.movePreset(p.id, by: -1) } label: { Image(systemName: "chevron.up") }
-                            .buttonStyle(.plain).disabled(i == 0).foregroundStyle(.secondary).help("Move Up")
-                        Button { c.movePreset(p.id, by: 1) } label: { Image(systemName: "chevron.down") }
-                            .buttonStyle(.plain).disabled(i == pinned.count - 1).foregroundStyle(.secondary).help("Move Down")
+                        RowIconButton(icon: .chevronUp, help: "Move Up") { c.movePreset(p.id, by: -1) }.disabled(i == 0)
+                        RowIconButton(icon: .chevronDown, help: "Move Down") { c.movePreset(p.id, by: 1) }.disabled(i == pinned.count - 1)
                     }
                 }
-                StandardRow(title: "Add Preset", systemImage: "plus", chevron: false) { nav.push(.presetEdit(c.addPreset())) }
+                StandardRow(title: "Add Preset", icon: .plus, chevron: false) { nav.push(.presetEdit(c.addPreset())) }
             }
             let recents = c.recentPresets
             SettingsSection(title: "Recents",
@@ -241,8 +238,7 @@ struct PresetsPage: View {
                 }
                 ForEach(recents) { p in
                     PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
-                        Button { c.pinPreset(p.id) } label: { Image(systemName: "pin") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary).help("Save as Preset")
+                        RowIconButton(icon: .pin, help: "Save as Preset") { c.pinPreset(p.id) }
                     }
                 }
             }
@@ -273,7 +269,7 @@ struct PresetRow<Accessories: View>: View {
             Spacer()
             Text("\(preset.durations.focusMinutes) min").font(.system(size: 13)).foregroundStyle(.secondary)
             accessories
-            Button(action: open) { Image(systemName: "chevron.right") }.buttonStyle(.plain).foregroundStyle(.tertiary)
+            Button(action: open) { IconView(.chevronRight, size: 14) }.buttonStyle(.plain).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
@@ -308,7 +304,7 @@ struct PresetEditPage: View {
                 }
                 if !p.pinned {
                     SettingsSection(footer: "Presets stay until you delete them. Recents keep only the last \(Preset.maxRecents) sessions.") {
-                        StandardRow(title: "Save as Preset", systemImage: "pin", chevron: false) { c.pinPreset(presetID) }
+                        StandardRow(title: "Save as Preset", icon: .pin, chevron: false) { c.pinPreset(presetID) }
                     }
                 }
                 SettingsSection {
@@ -348,7 +344,7 @@ struct ShortcutsPage: View {
                 keyRow("Close window", "⌘ W")
             }
             SettingsSection(title: "Global Shortcuts", footer: "Global shortcuts work no matter which app is in front. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
-                ToggleRow(title: "Enable Global Hotkeys", systemImage: "command", isOn: $c.settings.enableGlobalHotkeys)
+                ToggleRow(title: "Enable Global Hotkeys", icon: .command, isOn: $c.settings.enableGlobalHotkeys)
                 ForEach(HotkeyAction.allCases) { a in
                     HStack {
                         Text(a.title).font(.system(size: 13))
@@ -410,10 +406,63 @@ struct ShortcutRecorder: View {
     @Binding var combo: KeyCombo
     @StateObject private var model = RecorderModel()
     var body: some View {
-        Button { model.recording ? model.stop() : model.start { combo = $0 } } label: {
-            KeyCap(text: model.recording ? "Type shortcut…" : combo.display, highlighted: model.recording)
+        Button { model.recording ? model.stop() : model.start { combo = $0 } } label: { label }
+            .recorderButtonStyle(recording: model.recording)
+            .onDisappear { model.stop() }
+    }
+
+    /// On macOS 26 the button is a glass capsule (filled while recording); before, a key cap.
+    @ViewBuilder private var label: some View {
+        let text = model.recording ? "Type shortcut…" : combo.display
+        if #available(macOS 26, *) {
+            Text(text).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit()
+        } else {
+            KeyCap(text: text, highlighted: model.recording)
         }
-        .buttonStyle(.plain)
-        .onDisappear { model.stop() }
+    }
+}
+
+private extension View {
+    @ViewBuilder func recorderButtonStyle(recording: Bool) -> some View {
+        if #available(macOS 26, *) {
+            glassButtonStyle(prominent: recording).buttonBorderShape(.capsule).controlSize(.small)
+        } else {
+            buttonStyle(.plain)
+        }
+    }
+}
+
+/// Removes an entry from a list: a red minus in a small glass circle on macOS 26, a red
+/// minus circle before.
+struct RemoveButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            if #available(macOS 26, *) {
+                IconView(.minus, size: 12, weight: 1.8).foregroundStyle(.red)
+            } else {
+                IconView(.minus, size: 14, weight: 1.8).foregroundStyle(.red)
+            }
+        }
+        .glassIconButtonStyle()
+        .controlSize(.small)
+        .help("Remove")
+        .accessibilityLabel("Remove")
+    }
+}
+
+/// A small action inside a row (move up or down, pin): a glass circle on macOS 26, a plain icon before.
+struct RowIconButton: View {
+    let icon: Icon
+    let help: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            IconView(icon, size: 14, weight: 1.6)
+        }
+        .glassIconButtonStyle()
+        .foregroundStyle(.secondary)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }

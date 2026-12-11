@@ -92,6 +92,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
             w.titleVisibility = .hidden
             w.toolbarStyle = .unified
             w.toolbar = toolbar.make()
+            // Liquid Glass: the toolbar's glass controls float over the window with no line under
+            // them. Pages that scroll soften their edges under their own bars instead.
+            if #available(macOS 26, *) { w.titlebarSeparatorStyle = .none }
             w.isReleasedWhenClosed = false
             let host = NSHostingView(rootView: MainView(c: c, route: .shared))
             // The size is yours. Only the view's minimum (MainView, 440 × 560) limits it: a view

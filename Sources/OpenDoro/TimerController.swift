@@ -416,7 +416,7 @@ final class TimerController: ObservableObject {
     private func notify(title: String, body: String, sound: String, next: Phase) {
         Sounds.play(sound, volume: settings.notificationsVolume)
         if settings.glowScreenEdgesOnCompletion {
-            ScreenGlow.flash(color: next.isBreak ? Theme.accentGlowNS : Theme.breakNS)
+            ScreenGlow.flash(color: next.isBreak ? Theme.accentGlowNS : Theme.breakGlowNS)
         }
         guard settings.allowNotifications else { return }
         var actions: [Toast.Action] = []

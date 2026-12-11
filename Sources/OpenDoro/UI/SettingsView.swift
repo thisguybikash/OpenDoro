@@ -44,6 +44,25 @@ struct SettingsView: View {
 
 // MARK: - Root
 
+/// The app's icon (the hourglass), as in the Dock and Finder. Its artwork has a transparent margin,
+/// so it's drawn larger than the space the tile fills. Outside the app bundle (swift run, snapshots)
+/// it falls back to an hourglass on an accent tile.
+struct AppIconView: View {
+    let tile: CGFloat
+    var body: some View {
+        if let img = NSImage(named: "AppIcon") {
+            // The tile is 824 of the icon's 1024 points.
+            Image(nsImage: img).resizable().interpolation(.high)
+                .frame(width: tile * 1024 / 824, height: tile * 1024 / 824)
+                .frame(width: tile, height: tile)
+        } else {
+            IconView(.hourglass, size: tile * 0.5, weight: tile * 0.045).foregroundStyle(.white)
+                .frame(width: tile, height: tile)
+                .background(RoundedRectangle(cornerRadius: tile * 0.225, style: .continuous).fill(Theme.accent))
+        }
+    }
+}
+
 struct SettingsRoot: View {
     @ObservedObject var c: TimerController
     @ObservedObject var nav: SettingsNav
@@ -51,8 +70,7 @@ struct SettingsRoot: View {
     var body: some View {
         DetailPage(title: "Settings") {
             HStack(spacing: 12) {
-                Image(systemName: "timer").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 11).fill(Theme.accent))
+                AppIconView(tile: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("OpenDoro").font(.system(size: 15, weight: .semibold))
                     Text("Every feature unlocked. No account, no subscription.").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -64,17 +82,17 @@ struct SettingsRoot: View {
                 let tint = c.selectedTag?.color ?? Theme.accent
                 Button { nav.push(.presetEdit(p.id)) } label: {
                     HStack {
-                        Image(systemName: "slider.horizontal.3").foregroundStyle(tint)
+                        IconView(.sliders, size: 18).foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(p.pinned ? "Preset active" : "Recent session active").font(.system(size: 12, weight: .semibold))
                             Text("Durations below come from “\(p.name(tags: c.tags))”. Changes here update it.")
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                        IconView(.chevronRight, size: 14).foregroundStyle(.tertiary)
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.12)))
+                    .glassPanelButtonFace(tint: tint)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -82,35 +100,35 @@ struct SettingsRoot: View {
             }
 
             SettingsSection(title: "Sessions") {
-                durationRow("Session Duration", .focus, icon: "brain.head.profile")
-                durationRow("Short Break", .shortBreak, icon: "cup.and.saucer")
-                durationRow("Long Break", .longBreak, icon: "sofa")
-                StandardRow(title: "Custom Durations", value: nil, systemImage: "slider.horizontal.3") { nav.push(.customDurations) }
-                SelectionRow(title: "Cycle", systemImage: "arrow.triangle.2.circlepath",
+                durationRow("Session Duration", .focus, icon: .target)
+                durationRow("Short Break", .shortBreak, icon: .coffee)
+                durationRow("Long Break", .longBreak, icon: .sofa)
+                StandardRow(title: "Custom Durations", value: nil, icon: .sliders) { nav.push(.customDurations) }
+                SelectionRow(title: "Cycle", icon: .cycle,
                              selection: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }),
                              options: Array(1...10)) { "\($0) \($0 == 1 ? "Session" : "Sessions")" }
-                ToggleRow(title: "Start Breaks Automatically", systemImage: "play.circle", isOn: autoBinding(\.startBreakAutomatically))
-                ToggleRow(title: "Start Sessions Automatically", systemImage: "forward.circle", isOn: autoBinding(\.startSessionsAutomatically))
+                ToggleRow(title: "Start Breaks Automatically", icon: .playCircle, isOn: autoBinding(\.startBreakAutomatically))
+                ToggleRow(title: "Start Sessions Automatically", icon: .next, isOn: autoBinding(\.startSessionsAutomatically))
             }
 
             SettingsSection(title: "Focus") {
-                StandardRow(title: "Presets", value: "\(c.pinnedPresets.count)", systemImage: "bookmark") { nav.push(.presets) }
-                StandardRow(title: "Tags", value: "\(c.tags.count)", systemImage: "tag") { nav.push(.tags) }
-                StandardRow(title: "App & Web Blocker", value: blockerSummary, systemImage: "hand.raised") { nav.push(.blocker) }
+                StandardRow(title: "Presets", value: "\(c.pinnedPresets.count)", icon: .bookmark) { nav.push(.presets) }
+                StandardRow(title: "Tags", value: "\(c.tags.count)", icon: .tag) { nav.push(.tags) }
+                StandardRow(title: "App & Web Blocker", value: blockerSummary, icon: .shield) { nav.push(.blocker) }
                 ToggleRow(title: "Commitment Mode", description: "When enabled, you can't stop, skip or restart a running session.",
-                          systemImage: "lock", isOn: $c.settings.enableCommitmentMode)
-                StandardRow(title: "Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", systemImage: "calendar") { nav.push(.calendar) }
+                          icon: .lock, isOn: $c.settings.enableCommitmentMode)
+                StandardRow(title: "Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", icon: .calendar) { nav.push(.calendar) }
             }
 
             SettingsSection(title: "Settings") {
-                StandardRow(title: "General", systemImage: "gearshape") { nav.push(.general) }
-                StandardRow(title: "Keyboard Shortcuts", systemImage: "keyboard") { nav.push(.shortcuts) }
+                StandardRow(title: "General", icon: .settings) { nav.push(.general) }
+                StandardRow(title: "Keyboard Shortcuts", icon: .keyboard) { nav.push(.shortcuts) }
             }
 
             SettingsSection(title: "About") {
-                StandardRow(title: "How It Works", systemImage: "questionmark.circle") { nav.push(.howItWorks) }
-                StandardRow(title: "Automation", systemImage: "applescript") { nav.push(.automation) }
-                StandardRow(title: "About OpenDoro", systemImage: "info.circle") { nav.push(.about) }
+                StandardRow(title: "How It Works", icon: .help) { nav.push(.howItWorks) }
+                StandardRow(title: "Automation", icon: .terminal) { nav.push(.automation) }
+                StandardRow(title: "About OpenDoro", icon: .info) { nav.push(.about) }
             }
 
             if let err = c.lastError {
@@ -126,11 +144,11 @@ struct SettingsRoot: View {
         return [a > 0 ? "\(a) apps" : nil, w > 0 ? "\(w) sites" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private func durationRow(_ title: String, _ p: Phase, icon: String) -> some View {
+    private func durationRow(_ title: String, _ p: Phase, icon: Icon) -> some View {
         let current = c.durations.minutes(for: p)
         var options = DurationConfig.presetMinutes[p] ?? []
         if !options.contains(current) { options.append(current); options.sort() }
-        return SelectionRow(title: title, systemImage: icon,
+        return SelectionRow(title: title, icon: icon,
                             selection: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }),
                             options: options) { "\($0) min" }
     }
@@ -149,44 +167,44 @@ struct GeneralSettings: View {
     var body: some View {
         DetailPage(title: "General", onBack: nav.back) {
             SettingsSection(title: "Launch") {
-                ToggleRow(title: "Launch at Login", systemImage: "power", isOn: $c.settings.launchAtLogin)
-                ToggleRow(title: "Show Window at Launch", systemImage: "macwindow", isOn: $c.settings.showWindowAtLaunch)
-                ToggleRow(title: "Reset Cycle at Launch", systemImage: "arrow.counterclockwise", isOn: $c.settings.resetCycleAtLaunch)
-                ToggleRow(title: "Start Timer at Launch", systemImage: "play", isOn: $c.settings.startTimerAtLaunch)
+                ToggleRow(title: "Launch at Login", icon: .power, isOn: $c.settings.launchAtLogin)
+                ToggleRow(title: "Show Window at Launch", icon: .appWindow, isOn: $c.settings.showWindowAtLaunch)
+                ToggleRow(title: "Reset Cycle at Launch", icon: .reset, isOn: $c.settings.resetCycleAtLaunch)
+                ToggleRow(title: "Start Timer at Launch", icon: .play, isOn: $c.settings.startTimerAtLaunch)
             }
 
             SettingsSection(title: "Appearance") {
-                SelectionRow(title: "Appearance", systemImage: "circle.lefthalf.filled", selection: $c.settings.appearance,
+                SelectionRow(title: "Appearance", icon: .sun, selection: $c.settings.appearance,
                              options: AppearanceMode.allCases) { $0.title }
-                ToggleRow(title: "Fullscreen at Start of Break", systemImage: "arrow.up.left.and.arrow.down.right", isOn: $c.settings.fullscreenAtStartOfBreak)
-                ToggleRow(title: "Hide Window When Timer Starts", systemImage: "eye.slash", isOn: $c.settings.hideWindowOnTimerStart)
-                ToggleRow(title: "Keep Window on Top", systemImage: "pin", isOn: $c.settings.keepWindowOnTop)
+                ToggleRow(title: "Fullscreen at Start of Break", icon: .fullScreen, isOn: $c.settings.fullscreenAtStartOfBreak)
+                ToggleRow(title: "Hide Window When Timer Starts", icon: .eyeOff, isOn: $c.settings.hideWindowOnTimerStart)
+                ToggleRow(title: "Keep Window on Top", icon: .pin, isOn: $c.settings.keepWindowOnTop)
             }
 
             SettingsSection(title: "Menu Bar",
                             footer: "OpenDoro is a menu bar app without a Dock icon. If you can't see the timer, the menu bar may be full; hold ⌘ and drag icons to rearrange them.") {
-                SelectionRow(title: "Menu Bar Icon", systemImage: "menubar.rectangle", selection: $c.settings.menuBarIconStyle,
+                SelectionRow(title: "Menu Bar Icon", icon: .menuBar, selection: $c.settings.menuBarIconStyle,
                              options: MenuBarIconStyle.allCases) { $0.title }
-                ToggleRow(title: "Show colored icon during break", systemImage: "paintpalette", isOn: $c.settings.coloredMenuBarIcon)
-                ToggleRow(title: "Show session title in menu bar icon", systemImage: "textformat", isOn: $c.settings.labelInMenuBarIcon)
+                ToggleRow(title: "Show colored icon during break", icon: .palette, isOn: $c.settings.coloredMenuBarIcon)
+                ToggleRow(title: "Show session title in menu bar icon", icon: .text, isOn: $c.settings.labelInMenuBarIcon)
             }
 
             SettingsSection(title: "Notifications") {
-                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", systemImage: "bell", isOn: $c.settings.allowNotifications)
-                SelectionRow(title: "Session Complete", systemImage: "music.note", selection: soundBinding(\.sessionCompleteSound),
+                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", icon: .bell, isOn: $c.settings.allowNotifications)
+                SelectionRow(title: "Session Complete", icon: .musicNote, selection: soundBinding(\.sessionCompleteSound),
                              options: ["None"] + Sounds.names) { $0 }
-                SelectionRow(title: "Break Complete", systemImage: "music.note", selection: soundBinding(\.breakCompleteSound),
+                SelectionRow(title: "Break Complete", icon: .musicNote, selection: soundBinding(\.breakCompleteSound),
                              options: ["None"] + Sounds.names) { $0 }
-                SliderRow(title: "Notification Volume", systemImage: "speaker.wave.2", value: $c.settings.notificationsVolume)
+                SliderRow(title: "Notification Volume", icon: .volumeHigh, value: $c.settings.notificationsVolume)
                 ToggleRow(title: "Show Motivational Quotes", description: "A new motivational quote appears in the notification after each session.",
-                          systemImage: "quote.bubble", isOn: $c.settings.showMotivationalQuotes)
+                          icon: .quote, isOn: $c.settings.showMotivationalQuotes)
                 ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends.",
-                          systemImage: "rectangle.dashed", isOn: $c.settings.glowScreenEdgesOnCompletion)
+                          icon: .screen, isOn: $c.settings.glowScreenEdgesOnCompletion)
             }
 
             SettingsSection(title: "Metronome", footer: "A soft tick during a running session can help you stay focused.") {
-                ToggleRow(title: "Enable Ticking Sound", systemImage: "metronome", isOn: $c.settings.enableTickingSound)
-                SliderRow(title: "Ticking Volume", systemImage: "speaker.wave.1", value: $c.settings.tickingVolume)
+                ToggleRow(title: "Enable Ticking Sound", icon: .clock, isOn: $c.settings.enableTickingSound)
+                SliderRow(title: "Ticking Volume", icon: .volumeLow, value: $c.settings.tickingVolume)
             }
         }
     }
@@ -213,7 +231,7 @@ struct CustomDurationsPage: View {
                 stepper("Short Break", .shortBreak)
                 stepper("Long Break", .longBreak)
                 HStack {
-                    RowLabel(title: "Cycle", systemImage: "arrow.triangle.2.circlepath")
+                    RowLabel(title: "Cycle", icon: .cycle)
                     Spacer()
                     Stepper("\(c.durations.cycle) \(c.durations.cycle == 1 ? "Session" : "Sessions")", value: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }), in: 1...10)
                 }
@@ -224,7 +242,7 @@ struct CustomDurationsPage: View {
 
     private func stepper(_ title: String, _ p: Phase) -> some View {
         HStack {
-            RowLabel(title: title, systemImage: p == .focus ? "brain.head.profile" : "cup.and.saucer")
+            RowLabel(title: title, icon: p == .focus ? .target : .coffee)
             Spacer()
             Stepper("\(c.durations.minutes(for: p)) min",
                     value: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }), in: 1...90)
@@ -246,7 +264,7 @@ struct CalendarPage: View {
             ?? CalendarSync.shared.store.defaultCalendarForNewEvents?.title ?? "Calendar"
         DetailPage(title: "Calendar", onBack: nav.back) {
             SettingsSection(footer: c.settings.syncWithCalendar ? "Completed sessions are saved to “\(name)”." : "Add each completed session to your calendar.") {
-                ToggleRow(title: "Sync to Calendar", systemImage: "calendar.badge.plus", isOn: Binding(get: { c.settings.syncWithCalendar }, set: { on in
+                ToggleRow(title: "Sync to Calendar", icon: .calendarAdd, isOn: Binding(get: { c.settings.syncWithCalendar }, set: { on in
                     guard on else { c.settings.syncWithCalendar = false; return }
                     CalendarSync.shared.requestAccess { ok in
                         c.settings.syncWithCalendar = ok
@@ -254,7 +272,7 @@ struct CalendarPage: View {
                     }
                 }))
                 if c.settings.syncWithCalendar, !cals.isEmpty {
-                    SelectionRow(title: "Calendar", systemImage: "calendar",
+                    SelectionRow(title: "Calendar", icon: .calendar,
                                  selection: Binding(get: { c.settings.calendarIdentifier ?? CalendarSync.shared.store.defaultCalendarForNewEvents?.calendarIdentifier ?? "" },
                                                     set: { c.settings.calendarIdentifier = $0 }),
                                  options: cals.map(\.calendarIdentifier)) { id in cals.first { $0.calendarIdentifier == id }?.title ?? id }
@@ -329,14 +347,13 @@ struct AboutPage: View {
     var body: some View {
         DetailPage(title: "About OpenDoro", onBack: nav.back) {
             VStack(spacing: 6) {
-                Image(systemName: "timer").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 64, height: 64).background(RoundedRectangle(cornerRadius: 15).fill(Theme.accent))
+                AppIconView(tile: 64)
                 Text("OpenDoro").font(.system(size: 17, weight: .semibold))
                 Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             SettingsSection(footer: "OpenDoro is an independent app. It isn't affiliated with Flow or Yugen GmbH, or with Raycast.") {
-                StandardRow(title: "Data folder", systemImage: "folder", chevron: false) { NSWorkspace.shared.open(Store.directory) }
+                StandardRow(title: "Data folder", icon: .folder, chevron: false) { NSWorkspace.shared.open(Store.directory) }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("NOT AVAILABLE IN THIS BUILD").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)

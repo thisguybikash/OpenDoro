@@ -61,64 +61,63 @@ struct StatisticsView: View {
         let total = inRange.count
         let minutes = inRange.reduce(0) { $0 + $1.focusedSeconds } / 60
 
-        return VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Picker("", selection: $s.period) {
-                        ForEach(StatPeriod.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-
-                    HStack {
-                        Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: -1) } label: { Image(systemName: "chevron.left") }
-                            .buttonStyle(.plain)
-                        Spacer()
-                        VStack(spacing: 2) {
-                            Text(StatsMath.rangeLabel(s.period, s.anchor)).font(.system(size: 13, weight: .semibold))
-                            Text(s.unit == .count ? "\(total) \(total == 1 ? "Session" : "Sessions")" : formatMinutes(minutes * 60))
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: 1) } label: { Image(systemName: "chevron.right") }
-                            .buttonStyle(.plain)
-                            .disabled(iv.end > Date())
-                            .opacity(iv.end > Date() ? 0.3 : 1)
-                    }
-                    .foregroundStyle(Theme.accent)
-
-                    chart(buckets)
-                        .frame(height: 180)
-
-                    HStack {
-                        Picker("", selection: $s.unit) { ForEach(StatUnit.allCases) { Text($0.title).tag($0) } }
-                            .pickerStyle(.segmented).labelsHidden().frame(width: 140)
-                        Spacer()
-                        tagPicker
-                    }
-
-                    HStack(spacing: 10) {
-                        statTile("Sessions", "\(total)")
-                        statTile("Focused", formatMinutes(minutes * 60))
-                        statTile("Avg / day", avgPerDay(inRange, iv))
-                    }
-
-                    streakCard
-
-                    SettingsSection(title: "Sessions") {
-                        StandardRow(title: "All Sessions", value: "\(c.records.count)", systemImage: "list.bullet") { s.page = .sessions }
-                        StandardRow(title: "Add Session", systemImage: "plus") { s.page = .add }
-                    }
-
-                    SettingsSection(title: "Data") {
-                        StandardRow(title: "Export as CSV…", systemImage: "tablecells", chevron: false) { export(csv: true) }
-                        StandardRow(title: "Export as Text…", systemImage: "doc.plaintext", chevron: false) { export(csv: false) }
-                        StandardRow(title: "Reset Statistics", chevron: false, role: .destructive) { s.confirmReset = true }
-                    }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Picker("", selection: $s.period) {
+                    ForEach(StatPeriod.allCases) { Text($0.rawValue).tag($0) }
                 }
-                .padding(16)
+                .pickerStyle(.segmented).labelsHidden()
+
+                HStack {
+                    Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: -1) } label: { IconView(.chevronLeft, size: 16, weight: 1.6) }
+                        .glassIconButtonStyle()
+                        .help("Previous")
+                    Spacer()
+                    VStack(spacing: 2) {
+                        Text(StatsMath.rangeLabel(s.period, s.anchor)).font(.system(size: 13, weight: .semibold))
+                        Text(s.unit == .count ? "\(total) \(total == 1 ? "Session" : "Sessions")" : formatMinutes(minutes * 60))
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { s.anchor = StatsMath.shift(s.anchor, s.period, by: 1) } label: { IconView(.chevronRight, size: 16, weight: 1.6) }
+                        .glassIconButtonStyle()
+                        .help("Next")
+                        .disabled(iv.end > Date())
+                }
+                .foregroundStyle(Theme.accentText)
+
+                chart(buckets)
+                    .frame(height: 180)
+
+                HStack {
+                    Picker("", selection: $s.unit) { ForEach(StatUnit.allCases) { Text($0.title).tag($0) } }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+                    Spacer()
+                    tagPicker
+                }
+
+                HStack(spacing: 10) {
+                    statTile("Sessions", "\(total)")
+                    statTile("Focused", formatMinutes(minutes * 60))
+                    statTile("Avg / day", avgPerDay(inRange, iv))
+                }
+
+                streakCard
+
+                SettingsSection(title: "Sessions") {
+                    StandardRow(title: "All Sessions", value: "\(c.records.count)", icon: .list) { s.page = .sessions }
+                    StandardRow(title: "Add Session", icon: .plus) { s.page = .add }
+                }
+
+                SettingsSection(title: "Data") {
+                    StandardRow(title: "Export as CSV…", icon: .table, chevron: false) { export(csv: true) }
+                    StandardRow(title: "Export as Text…", icon: .fileText, chevron: false) { export(csv: false) }
+                    StandardRow(title: "Reset Statistics", chevron: false, role: .destructive) { s.confirmReset = true }
+                }
             }
+            .padding(16)
         }
+        .glassBar(.top) { header }
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
@@ -128,7 +127,7 @@ struct StatisticsView: View {
             HStack {
                 Spacer()
                 Button { s.anchor = Date() } label: { Text("Today").font(.system(size: 12, weight: .medium)) }
-                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    .glassLinkButtonStyle()
             }
         }
         .padding(.horizontal, 16)
@@ -175,11 +174,12 @@ struct StatisticsView: View {
             ForEach(c.tags) { t in Button(t.title) { s.tagFilter = .some(t.id) } }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "tag")
+                IconView(.tag, size: 14).foregroundStyle(.secondary)
                 Text(tagFilterTitle)
             }.font(.system(size: 12))
         }
-        .menuStyle(.borderlessButton).fixedSize()
+        .tagFilterMenuStyle()
+        .fixedSize()
     }
 
     private var tagFilterTitle: String {
@@ -197,7 +197,7 @@ struct StatisticsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .cardSurface()
     }
 
     private func avgPerDay(_ rs: [SessionRecord], _ iv: DateInterval) -> String {
@@ -214,7 +214,8 @@ struct StatisticsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("CURRENT STREAK").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Image(systemName: "flame.fill").foregroundStyle(st.current > 0 ? Color.orange : Color.secondary)
+                        IconView(.fire, size: 18, weight: 1.6).foregroundStyle(.secondary)
+                            .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
                         Text("\(st.current) \(st.current == 1 ? "day" : "days")").font(.system(size: 18, weight: .semibold))
                     }
                 }
@@ -229,7 +230,7 @@ struct StatisticsView: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .cardSurface()
     }
 
     private func export(csv: Bool) {
@@ -304,7 +305,7 @@ struct SessionsListPage: View {
                                 }
                                 Spacer()
                                 Text(formatMinutes(r.focusedSeconds)).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
-                                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                                IconView(.chevronRight, size: 14).foregroundStyle(.tertiary)
                             }
                             .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
                         }
@@ -408,6 +409,7 @@ struct AddSessionPage: View {
             HStack {
                 Spacer()
                 Button("Cancel") { s.page = .overview }
+                    .glassButtonStyle()
                 Button("Add") {
                     let secs = TimeInterval(n.minutes * 60)
                     c.addRecord(SessionRecord(phase: .focus, title: normalizedTitle(n.title), tagID: n.tagID, startedAt: n.start,
@@ -415,7 +417,19 @@ struct AddSessionPage: View {
                     s.page = .overview
                 }
                 .keyboardShortcut(.defaultAction)
+                .glassButtonStyle(prominent: true)
             }
+        }
+    }
+}
+
+private extension View {
+    /// The tag filter: a glass pull-down button on macOS 26, borderless text before.
+    @ViewBuilder func tagFilterMenuStyle() -> some View {
+        if #available(macOS 26, *) {
+            menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small).tint(nil)
+        } else {
+            menuStyle(.borderlessButton)
         }
     }
 }

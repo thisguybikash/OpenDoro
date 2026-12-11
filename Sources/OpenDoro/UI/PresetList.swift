@@ -40,9 +40,8 @@ struct PresetList: View {
                 Spacer()
                 if manage {
                     Button("Manage") { WindowManager.shared.showSettings(); SettingsNav.shared.open(.presets) }
-                        .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.accent)
+                        .glassLinkButtonStyle()
                         .help("Edit, reorder and add presets in Settings")
                 }
             }
@@ -78,11 +77,11 @@ struct PresetStartRow: View {
                 }
                 Spacer(minLength: 8)
                 Text("\(preset.durations.focusMinutes) min").font(.system(size: 13)).foregroundStyle(.secondary)
-                Image(systemName: switching ? "arrow.left.arrow.right" : "play.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.accent)
+                IconView(switching ? .swap : .play, size: 14, weight: 1.6)
+                    .foregroundStyle(Theme.accentText)
+                    .offset(x: switching ? 0 : 1)   // a triangle looks centred a point toward its tip
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.accent.opacity(0.14)))
+                    .glassCircle(fallbackFill: Theme.accent.opacity(0.14))
                     .opacity(nothingToDo ? 0 : 1)
             }
             .padding(.horizontal, 12)

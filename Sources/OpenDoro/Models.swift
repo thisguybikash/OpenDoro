@@ -189,7 +189,7 @@ struct Tag: Codable, Identifiable, Equatable, Hashable {
 
     var color: Color { Color(hex: colorHex) }
 
-    static let palette = ["3F7363", "D9534F", "F0AD4E", "5B8DEF", "9B59B6", "E67EA2", "2BB3A3", "8D6E63", "607D8B"]
+    static let palette = ["9D5FFF", "3F7363", "D9534F", "F0AD4E", "5B8DEF", "9B59B6", "E67EA2", "2BB3A3", "8D6E63", "607D8B"]
     static let defaults = [
         Tag(title: "Work", colorHex: "5B8DEF"),
         Tag(title: "Personal", colorHex: "F0AD4E"),
@@ -286,15 +286,50 @@ extension Color {
     }
 }
 
+/// The app's colours, taken from its icon: a violet glass hourglass (#9D5FFF), fading to lavender
+/// (#C4A4FA) where the light comes through, on a white tile.
+///
+/// Each colour meets WCAG 2.2 AA where it's used. Text needs 4.5:1 against its background, and a
+/// button's white label 4.5:1 against the button. Shapes that carry meaning (the ring, a switch,
+/// a bar in the chart) need 3:1. The brand violet itself is 3.8:1 on white, short for text, so text
+/// and filled buttons use a deeper violet, and dark mode a lighter one for text.
 enum Theme {
-    /// Flow-style deep green and its break tint.
-    static let accent = Color(hex: "3F7363")
-    static let accentNS = NSColor(red: 0x3F / 255, green: 0x73 / 255, blue: 0x63 / 255, alpha: 1)
-    static let breakTint = Color(hex: "5FA88E")
-    static let breakNS = NSColor(red: 0x5F / 255, green: 0xA8 / 255, blue: 0x8E / 255, alpha: 1)
-    /// Brighter green for the completion glow (the brand green is too dark at screen edges).
-    static let accentGlowNS = NSColor(red: 0x4C / 255, green: 0xC2 / 255, blue: 0x8F / 255, alpha: 1)
+    /// The brand violet, exactly as in the icon. Graphics only, never text.
+    static let brandNS = rgb(0x9D5FFF)
+
+    /// Fills and tints: Start/Stop, switches, sliders, segmented controls, the ring, the cycle dots,
+    /// chart bars. The violet of a filled macOS button, as in the reference: white labels on it
+    /// read at 5.7:1 (light) and 4.5:1 (dark). Against the window: 5.7:1 on white, 3.7:1 on the
+    /// dark window and 3.2:1 on a dark card.
+    static let accentNS = dynamic(light: 0x7C3AED, dark: 0x8B52F7)
+    static let accent = Color(nsColor: accentNS)
+
+    /// Text and glyphs in the accent colour (links, the Statistics dates, icons on glass):
+    /// The button violet in light mode, 5.7:1 on white (4.9:1 on a pop-up menu's grey), and a lighter
+    /// violet in dark mode, 5.9:1 on the dark window and 4.9:1 on a card.
+    static let accentText = Color(nsColor: dynamic(light: 0x7C3AED, dark: 0xB180FF))
+
+    /// Breaks: orchid, the violet's neighbour, deep enough that a white label still reads on it
+    /// (5.3:1 light, 4.8:1 dark) and the ring stands out from the window (5.3:1, 3.5:1).
+    static let breakNS = dynamic(light: 0xAE12E2, dark: 0xB42DE1)
+    static let breakTint = Color(nsColor: breakNS)
+
+    /// Brighter versions for the screen-edge glow, which is light, not text: the brand violet
+    /// when a session ends, and a light orchid when a break ends.
+    static let accentGlowNS = rgb(0x9D5FFF)
+    static let breakGlowNS = rgb(0xD48CF5)
+
     static func color(for p: Phase) -> Color { p.isBreak ? breakTint : accent }
+
+    private static func rgb(_ hex: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    /// A colour that follows the appearance: light and dark.
+    private static func dynamic(light: UInt32, dark: UInt32) -> NSColor {
+        NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? rgb(dark) : rgb(light) }
+    }
 }
 
 /// Local view state without `@State` (its macro plugin isn't in the Command Line Tools).

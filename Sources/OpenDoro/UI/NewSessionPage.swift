@@ -36,49 +36,51 @@ struct NewSessionPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // A sheet: Cancel (Esc) and Start (Return) are at the bottom.
-            Text("New Session").font(.system(size: 13, weight: .semibold)).frame(height: 40)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    SettingsSection {
-                        TextField("Title (optional)", text: $d.title)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13))
-                            .focused($titleFocused)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 40)
-                        TagPickerRow(tags: c.tags, selection: $d.tagID)
-                    }
-                    SettingsSection(title: "Durations") {
-                        DurationRows(durations: $d.durations)
-                    }
-                    SettingsSection {
-                        ToggleRow(title: "Save as Preset", description: "Keep it under Presets in the session menu.",
-                                  isOn: $d.saveAsPreset)
-                    }
+        // A sheet: Cancel (Esc) and Start (Return) are at the bottom. The form scrolls under both bars.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                SettingsSection {
+                    TextField("Title (optional)", text: $d.title)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .focused($titleFocused)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 40)
+                    TagPickerRow(tags: c.tags, selection: $d.tagID)
                 }
-                .padding(16)
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
-                if let note {
-                    Text(note)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                SettingsSection(title: "Durations") {
+                    DurationRows(durations: $d.durations)
                 }
-                HStack {
-                    Spacer()
-                    Button("Cancel", action: onDone).keyboardShortcut(.cancelAction)
-                    Button("Start", action: start).keyboardShortcut(.defaultAction).disabled(c.isLocked)
+                SettingsSection {
+                    ToggleRow(title: "Save as Preset", description: "Keep it under Presets in the session menu.",
+                              isOn: $d.saveAsPreset)
                 }
             }
-            .padding(12)
+            .padding(16)
         }
+        .glassBar(.top) { Text("New Session").font(.system(size: 13, weight: .semibold)).frame(height: 40) }
+        .glassBar(.bottom) { footer }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { titleFocused = true }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let note {
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: onDone).keyboardShortcut(.cancelAction)
+                    .glassButtonStyle()
+                Button("Start", action: start).keyboardShortcut(.defaultAction).disabled(c.isLocked)
+                    .glassButtonStyle(prominent: true)
+            }
+        }
+        .padding(12)
     }
 
     private var note: String? {

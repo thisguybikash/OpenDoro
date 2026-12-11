@@ -9,16 +9,16 @@ enum Toast {
     enum Accent { case success, failure, warning
         var color: Color {
             switch self {
-            case .success: return Theme.breakTint
+            case .success: return .green   // success stays green, the colour people read as "done"
             case .failure: return .red
             case .warning: return .orange
             }
         }
-        var symbol: String {
+        var icon: Icon {
             switch self {
-            case .success: return "checkmark.circle.fill"
-            case .failure: return "hand.raised.fill"
-            case .warning: return "clock.badge.exclamationmark"
+            case .success: return .success
+            case .failure: return .shield
+            case .warning: return .alert
             }
         }
     }
@@ -85,8 +85,7 @@ private struct ToastView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: content.accent.symbol)
-                    .font(.system(size: 18, weight: .semibold))
+                IconView(content.accent.icon, size: 20, weight: 1.6)
                     .foregroundStyle(content.accent.color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(content.title).font(.system(size: 13, weight: .semibold))
@@ -95,23 +94,44 @@ private struct ToastView: View {
                 }
                 Spacer(minLength: 0)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                    IconView(.close, size: 11, weight: 1.6).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .opacity(0.6)
+                .glassIconButtonStyle()
+                .controlSize(.mini)
+                .help("Close")
+                .accessibilityLabel("Close")
             }
             if !content.actions.isEmpty {
                 HStack(spacing: 8) {
                     Spacer()
+                    // The last action is the main one, filled with the accent, as in a system alert.
                     ForEach(content.actions) { a in
                         Button(a.title) { close(); a.run() }
                             .controlSize(.small)
+                            .glassButtonStyle(prominent: a.id == content.actions.last?.id)
                     }
                 }
             }
         }
         .padding(14)
         .frame(width: 320)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))    }
+        .toastBackground()
+        .tint(Theme.accent)
+        // The panel never takes focus (it would pull you out of your work), so its buttons would
+        // draw as in a background window. Draw them as active: they work with one click.
+        .environment(\.controlActiveState, .key)
+    }
+}
+
+private extension View {
+    /// A floating glass panel on macOS 26, like a system notification; frosted material before.
+    @ViewBuilder func toastBackground() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.08)))
+        }
+    }
 }
