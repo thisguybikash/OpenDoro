@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The main window's content: the tab chosen in its toolbar, and New Session as a sheet over it.
+/// The main window's content: the tab chosen in its toolbar.
 struct MainView: View {
     @ObservedObject var c: TimerController
     @ObservedObject var route: MainRoute
@@ -15,13 +15,6 @@ struct MainView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .sheet(isPresented: $route.showingNewSession) {
-                // As tall as it needs, but inside the window; its form scrolls if the window is short.
-                NewSessionPage(c: c, onDone: { route.showingNewSession = false })
-                    .frame(width: NewSessionPage.sheetWidth,
-                           height: min(NewSessionPage.idealHeight, max(400, geo.size.height - 20)))
-                    .tint(Theme.accent)
-            }
         }
         .frame(minWidth: WindowManager.mainMinSize.width, maxWidth: .infinity,
                minHeight: WindowManager.mainMinSize.height, maxHeight: .infinity)
@@ -29,9 +22,9 @@ struct MainView: View {
     }
 }
 
-/// Timer card, after Clock's timer: the session's tag as a chip with the title under it, the time
+/// Timer card, after Clock's timer: the session's tag as a chip with the phase under it, the time
 /// inside a ring that empties as the time runs out, the end time, the cycle dots, then Skip and
-/// Start/Stop. Presets and recent sessions are listed under it.
+/// Start/Stop, and a reminder of the shortcuts that do all this from any app.
 struct TimerCard: View {
     @ObservedObject var c: TimerController
     @ObservedObject var route: MainRoute
@@ -43,26 +36,23 @@ struct TimerCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                SessionMenu(c: c).focused($chipFocused)
-                subtitle.padding(.top, 4)
-                ring.padding(.top, 16)
-                cycleControls.padding(.top, 14)
-                controls.padding(.top, 22)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            // The timer stays in place; the list under it scrolls.
-            PresetList(c: c).padding(.top, 20)
+            SessionMenu(c: c, route: route).focused($chipFocused)
+            subtitle.padding(.top, 4)
+            ring.padding(.top, 16)
+            cycleControls.padding(.top, 14)
+            controls.padding(.top, 22)
+            ShortcutHint(c: c).padding(.top, 18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(20)
+        // Centred in the window, however tall it is.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: route.opened) { chipFocused = true }
     }
 
-    /// Under the chip: the title, or "Session" when there's none. A break shows its name.
+    /// Under the chip: what's on now, "Session", "Short Break" or "Long Break".
     private var subtitle: some View {
-        Text(c.phase.isBreak ? c.phase.title : c.setup.cleanTitle ?? Phase.focus.title)
+        Text(c.phase.title)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -162,6 +152,32 @@ struct TimerCard: View {
     }
 }
 
+/// The shortcuts that run the timer from any app, as you've set them: the app is meant to be
+/// used from the keyboard, without opening this window. With global shortcuts off, a link to turn
+/// them on.
+struct ShortcutHint: View {
+    @ObservedObject var c: TimerController
+
+    var body: some View {
+        Group {
+            if c.settings.enableGlobalHotkeys {
+                Text("\(combo(.toggleTimer)) start or stop from any app · \(combo(.chooseTag)) tag")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Turn on global shortcuts to use the timer from any app") {
+                    WindowManager.shared.showSettings(); SettingsNav.shared.open(.shortcuts)
+                }
+                .glassLinkButtonStyle()
+            }
+        }
+        .font(.system(size: 11))
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func combo(_ a: HotkeyAction) -> String { (c.settings.hotkeys[a] ?? a.defaultCombo).display }
+}
+
 struct CycleDots: View {
     @ObservedObject var c: TimerController
     var body: some View {
@@ -180,13 +196,13 @@ struct CycleDots: View {
     }
 }
 
-/// The centre of the timer: the session's tag as a chip. Its menu lists presets,
-/// recents and tags, and opens New Session.
+/// The centre of the timer: the session's tag as a chip. Its menu lists the tags; T opens it.
 ///
 /// The menu is built in AppKit because macOS 27 hides menu item images unless the item
 /// asks to show them, and a SwiftUI menu can't ask: its colour dots would be lost.
 struct SessionMenu: View {
     @ObservedObject var c: TimerController
+    @ObservedObject var route: MainRoute
     @StateObject private var anchor = MenuAnchor()
 
     var body: some View {
@@ -195,7 +211,8 @@ struct SessionMenu: View {
             .background(MenuAnchorView(anchor: anchor))
             .fixedSize()
             .disabled(c.isLocked)
-            .help(c.isLocked ? "Commitment Mode is on" : "Choose a preset, a recent session or a tag")
+            .help(c.isLocked ? "Commitment Mode is on" : "Choose a tag (T)")
+            .onChange(of: route.tagMenuRequests) { if !c.isLocked { anchor.popUp(Self.menu(c)) } }
     }
 
     private var chip: some View {
@@ -218,38 +235,21 @@ struct SessionMenu: View {
         .opacity(c.isLocked ? 0.6 : 1)
     }
 
-    /// Presets, recents and tags, each with its tag's colour, then New Session and the
-    /// settings pages. A check marks what the timer is using.
+    /// The tags with their colours, and a check on the one in use, then Manage Tags. Picking a
+    /// tag while a session runs keeps its time; the session is recorded under the new tag.
+    /// Also opened from the menu bar icon (the "Choose tag" shortcut).
     static func menu(_ c: TimerController) -> NSMenu {
         let m = NSMenu()
-        func section(_ title: String) {
-            if !m.items.isEmpty { m.addItem(.separator()) }
-            m.addItem(.sectionHeader(title: title))
-        }
-        func item(_ title: String, color: Color?, on: Bool, _ action: @escaping @MainActor () -> Void) {
-            let i = ClosureMenuItem(title: title, keyEquivalent: "", action: action)
-            i.image = MenuDot.image(color)
+        m.addItem(.sectionHeader(title: "Tag"))
+        for t in [nil] + c.tags.map(Optional.some) {
+            let i = ClosureMenuItem(title: t?.title ?? "No Tag", keyEquivalent: "") { c.selectTag(t?.id) }
+            i.image = MenuDot.image(t?.color)
             if #available(macOS 27, *) { i.preferredImageVisibility = .visible }
-            i.state = on ? .on : .off
+            i.state = c.selectedTagID == t?.id ? .on : .off
+            i.isEnabled = !c.isLocked
             m.addItem(i)
         }
-        // A preset or recent starts when the timer is idle, or switches the session in progress to it.
-        func preset(_ p: Preset) {
-            item("\(p.name(tags: c.tags)) · \(p.durations.focusMinutes) min", color: c.tags.first { $0.id == p.tagID }?.color,
-                 on: c.setup.presetID == p.id) { c.choosePreset(p.id) }
-        }
-        if !c.pinnedPresets.isEmpty { section("Presets"); c.pinnedPresets.forEach(preset) }
-        if !c.recentPresets.isEmpty { section("Recents"); c.recentPresets.forEach(preset) }
-        // Just a tag, with the default durations.
-        section("Tags")
-        for t in [nil] + c.tags.map(Optional.some) {
-            item(t?.title ?? "No Tag", color: t?.color, on: !c.presetActive && c.selectedTagID == t?.id) { c.selectTag(t?.id) }
-        }
         m.addItem(.separator())
-        m.addItem(ClosureMenuItem(title: "New Session…", keyEquivalent: "n") { WindowManager.shared.showNewSession() })
-        m.addItem(ClosureMenuItem(title: "Manage Presets…", keyEquivalent: "") {
-            WindowManager.shared.showSettings(); SettingsNav.shared.open(.presets)
-        })
         m.addItem(ClosureMenuItem(title: "Manage Tags…", keyEquivalent: "") {
             WindowManager.shared.showSettings(); SettingsNav.shared.open(.tags)
         })
@@ -344,8 +344,10 @@ struct FullscreenBreakView: View {
     @ObservedObject var c: TimerController
     var body: some View {
         ZStack {
-            // Deep indigo at the top to the icon's violet below; white text reads on both (17.6:1, 8.7:1).
-            LinearGradient(colors: [Color(hex: "1F0A47"), Color(hex: "5B1FC2")], startPoint: .top, endPoint: .bottom)
+            // Made from the break's colour (or a palette chosen in Settings → Colours): very dark at
+            // the top, a deep tone below. White text reads on both (at least 4.5:1, see Theme).
+            let g = Theme.breakScreenGradient(for: c.phase)
+            LinearGradient(colors: [g.top.color, g.bottom.color], startPoint: .top, endPoint: .bottom)
             WavesBackground().opacity(0.25)
             VStack(spacing: 18) {
                 Text(c.phase.title).font(.system(size: 28, weight: .medium)).foregroundStyle(.white.opacity(0.85))

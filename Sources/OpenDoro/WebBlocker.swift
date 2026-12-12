@@ -34,11 +34,15 @@ final class WebBlocker {
 
     var isActive: Bool { timer != nil }
 
-    static let blockedPageURL: URL = {
+    /// The page blocked tabs are sent to, written in the session colour each time blocking starts.
+    static var blockedPageURL: URL {
         let url = Store.directory.appendingPathComponent("blocked.html")
-        try? blockedHTML.write(to: url, atomically: true, encoding: .utf8)
+        let p = Theme.palette(.focus)
+        let html = blockedHTML.replacingOccurrences(of: "#7C3AED", with: p.textLight.hexString)
+            .replacingOccurrences(of: "#B180FF", with: p.textDark.hexString)
+        if (try? String(contentsOf: url, encoding: .utf8)) != html { try? html.write(to: url, atomically: true, encoding: .utf8) }
         return url
-    }()
+    }
 
     func activate(entries: [String], listType: WebListType, browserIDs: [String]) {
         let clean = entries.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }

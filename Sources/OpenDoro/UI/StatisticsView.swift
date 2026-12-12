@@ -328,8 +328,6 @@ struct SessionDetailPage: View {
         return DetailPage(title: "Session", onBack: { s.page = .sessions }) {
             if let r = c.records.first(where: { $0.id == id }) {
                 SettingsSection {
-                    TextFieldWithTitleRow(title: "Title", placeholder: r.phase.isBreak ? r.phase.title : "None", text: Binding(
-                        get: { r.title ?? "" }, set: { v in var u = r; u.title = v.isEmpty ? nil : v; c.updateRecord(u) }))
                     SelectionRow(title: "Tag", selection: Binding(get: { r.tagID }, set: { v in var u = r; u.tagID = v; c.updateRecord(u) }),
                                  options: [nil] + c.tags.map { Optional($0.id) }) { id in c.tags.first { $0.id == id }?.title ?? "None" }
                 }
@@ -378,8 +376,7 @@ struct SessionDetailPage: View {
 }
 
 @MainActor
-final class NewSession: ObservableObject {
-    @Published var title = ""
+final class ManualSession: ObservableObject {
     @Published var tagID: UUID?
     @Published var start = Date().addingTimeInterval(-25 * 60)
     @Published var minutes = 25
@@ -388,12 +385,11 @@ final class NewSession: ObservableObject {
 struct AddSessionPage: View {
     @ObservedObject var c: TimerController
     @ObservedObject var s: StatsState
-    @StateObject private var n = NewSession()
+    @StateObject private var n = ManualSession()
 
     var body: some View {
         DetailPage(title: "Add Session", onBack: { s.page = .overview }) {
             SettingsSection(footer: "Add a session you completed without the timer. It counts toward statistics and streaks.") {
-                TextFieldWithTitleRow(title: "Title", placeholder: "Optional", text: $n.title)
                 SelectionRow(title: "Tag", selection: $n.tagID, options: [nil] + c.tags.map { Optional($0.id) }) { id in
                     c.tags.first { $0.id == id }?.title ?? "None"
                 }
@@ -412,7 +408,7 @@ struct AddSessionPage: View {
                     .glassButtonStyle()
                 Button("Add") {
                     let secs = TimeInterval(n.minutes * 60)
-                    c.addRecord(SessionRecord(phase: .focus, title: normalizedTitle(n.title), tagID: n.tagID, startedAt: n.start,
+                    c.addRecord(SessionRecord(phase: .focus, tagID: n.tagID, startedAt: n.start,
                                               endedAt: n.start.addingTimeInterval(secs), plannedSeconds: secs, focusedSeconds: secs, completed: true))
                     s.page = .overview
                 }

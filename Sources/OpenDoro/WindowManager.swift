@@ -6,7 +6,7 @@ final class KeyWindow: NSWindow {
     override var canBecomeMain: Bool { true }
 }
 
-/// Routes the main window between its tabs, and shows New Session as a sheet over it.
+/// Routes the main window between its tabs.
 @MainActor
 final class MainRoute: ObservableObject {
     enum Tab: Int, CaseIterable {
@@ -21,7 +21,9 @@ final class MainRoute: ObservableObject {
     }
     static let shared = MainRoute()
     @Published var tab: Tab = .timer
-    @Published var showingNewSession = false
+    /// Counts the times T was pressed on the Timer tab, so the chip can open its tag menu.
+    @Published private(set) var tagMenuRequests = 0
+    func requestTagMenu() { tagMenuRequests += 1 }
     /// Counts the times the main window has opened, so the timer can put keyboard focus on its chip.
     @Published private(set) var opened = 0
     func windowOpened() { opened += 1 }
@@ -38,15 +40,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var fullscreen: [NSWindow] = []
     private var keyMonitor: Any?
     private var focusChipWhenKey = false
-    private var hideWhenSheetEnds = false
     private var c: TimerController { .shared }
 
     func setUp() {
         c.onTimerStarted = { [weak self] in
             guard let self, self.c.settings.hideWindowOnTimerStart, self.c.phase == .focus else { return }
-            // Started from the New Session sheet: hide once the sheet has gone. A sheet that ends
-            // while its window is hidden leaves the toolbar's tabs switched off for good.
-            if self.main?.attachedSheet != nil { self.hideWhenSheetEnds = true } else { self.main?.orderOut(nil) }
+            self.main?.orderOut(nil)
             self.mini?.orderOut(nil)
         }
         c.onBreakStarted = { [weak self] in
@@ -55,6 +54,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
         c.onBreakEnded = { [weak self] in self?.closeFullscreenBreak() }
         c.onAppearanceChanged = { [weak self] in self?.applyAppearance() }
+        // The toolbar's tabs are AppKit controls; give them the new session colour.
+        c.onColorsChanged = { [weak self] in self?.main?.toolbar?.validateVisibleItems() }
         applyAppearance()
         installKeyMonitor()
     }
@@ -109,12 +110,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
             main = w
             position(w)
         }
-        // Going to Statistics or Settings from a menu leaves New Session.
-        if tab != .timer { MainRoute.shared.showingNewSession = false }
         MainRoute.shared.tab = tab
         main?.level = c.settings.keepWindowOnTop ? .floating : .normal
         if main?.isVisible != true { focusChipWhenKey = true }
-        hideWhenSheetEnds = false
         NSApp.activate(ignoringOtherApps: true)
         main?.makeKeyAndOrderFront(nil)
     }
@@ -199,15 +197,6 @@ final class WindowManager: NSObject, NSWindowDelegate {
         mini?.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: New session
-
-    /// Opens New Session as a sheet over the Timer tab (⌘N, +). The window shows first, so the sheet has
-    /// a window to open on.
-    func showNewSession() {
-        showMainWindow(.timer)
-        MainRoute.shared.showingNewSession = true
-    }
-
     /// The Statistics tab, at the page it was on.
     func showStatistics() { showMainWindow(.statistics) }
 
@@ -254,52 +243,45 @@ final class WindowManager: NSObject, NSWindowDelegate {
         return w
     }
 
-    /// The timer started from the New Session sheet: now the sheet has gone, hide the window.
-    func windowDidEndSheet(_ notification: Notification) {
-        guard notification.object as? NSWindow === main, hideWhenSheetEnds else { return }
-        hideWhenSheetEnds = false
-        // On the next turn, once AppKit has finished putting the window back as it was.
-        DispatchQueue.main.async { [weak self] in self?.main?.orderOut(nil) }
-    }
-
-    /// Closing a window keeps a number still being typed (a setting, a preset), and closing
-    /// the main window drops an unfinished New Session form.
+    /// Closing a window keeps a number still being typed (a setting).
     func windowWillClose(_ notification: Notification) {
-        guard let w = notification.object as? NSWindow else { return }
-        w.makeFirstResponder(nil)
-        if w === main { MainRoute.shared.showingNewSession = false }
+        (notification.object as? NSWindow)?.makeFirstResponder(nil)
     }
 
-    /// Local shortcuts: ⌘1–3 switch tabs, ⌘N starts a new session, ⌘, opens Settings, Space
-    /// starts and stops the timer, Esc goes back or closes. Keys typed into a text field reach it.
+    /// Local shortcuts: ⌘1–3 switch tabs, ⌘R resets the cycle, ⌘, opens Settings. On the Timer tab,
+    /// Space starts and stops, T opens the tag menu, ← and → step through the cycle. Esc goes back
+    /// or closes. Keys typed into a text field reach it.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
             let typing = e.window?.firstResponder is NSTextView
             let command = e.modifierFlags.contains(.command), key = e.charactersIgnoringModifiers
             if command, key == "," { self.showSettings(); return nil }
-            if command, key == "n" {
-                // Like the menu items: not while Commitment Mode holds the session in progress.
-                if self.c.isLocked { NSSound.beep() } else { self.showNewSession() }
+            if command, key == "r", e.window === self.main || e.window === self.mini {
+                // Like the ↺ button: not while Commitment Mode holds the session in progress.
+                if self.c.canRestartCycle { self.c.restartCycle() } else { NSSound.beep() }
                 return nil
             }
-            if command, key == "w" {
-                // In the New Session sheet, ⌘W cancels it, like Esc.
-                if e.window?.sheetParent === self.main { MainRoute.shared.showingNewSession = false } else { e.window?.performClose(nil) }
-                return nil
-            }
+            if command, key == "w" { e.window?.performClose(nil); return nil }
             if command, key == "q" { NSApp.terminate(nil); return nil }
             if command, e.window === self.main, let n = key.flatMap({ Int($0) }), let tab = MainRoute.Tab(rawValue: n - 1) {
                 MainRoute.shared.tab = tab   // ⌘1–3, as in Clock
                 return nil
             }
             guard !typing else { return e }
-            // The New Session sheet is a window of its own: its keys reach it (Esc cancels it).
             if e.window === self.main {
                 if e.keyCode == 53 { self.mainWindowEscape(); return nil }
-                // Space runs the timer on the Timer tab; on the other tabs it works the focused control.
-                if e.keyCode == 49, MainRoute.shared.tab == .timer { self.c.toggle(); return nil }
-                return e
+                // The Timer tab's keys; on the other tabs they work the focused control.
+                guard MainRoute.shared.tab == .timer, !command, !e.modifierFlags.contains(.control),
+                      !e.modifierFlags.contains(.option) else { return e }
+                switch (e.keyCode, key?.lowercased()) {
+                case (49, _): self.c.toggle()                                                              // Space
+                case (_, "t"): if self.c.isLocked { NSSound.beep() } else { MainRoute.shared.requestTagMenu() }
+                case (123, _): if self.c.canNavigate { self.c.previous() } else { NSSound.beep() }       // ←
+                case (124, _): if self.c.canNavigate { self.c.next() } else { NSSound.beep() }           // →
+                default: return e
+                }
+                return nil
             }
             guard e.window === self.mini || self.fullscreen.contains(where: { $0 === e.window }) else { return e }
             if e.keyCode == 49 { self.c.toggle(); return nil }            // Space

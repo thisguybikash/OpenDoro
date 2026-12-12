@@ -21,13 +21,6 @@
     <command name="getTimerStatus" code="ODroGTst" description="Phase, state, remaining time and cycle position as one line.">
       <cocoa class="ODGetTimerStatusCommand"/><result type="text"/>
     </command>
-    <command name="setTitle" code="ODroSTtl" description="Set the session title.">
-      <cocoa class="ODSetTitleCommand"/>
-      <direct-parameter type="text" description="The new title."/>
-    </command>
-    <command name="getTitle" code="ODroGTtl" description="The session title.">
-      <cocoa class="ODGetTitleCommand"/><result type="text"/>
-    </command>
     <command name="setDuration" code="ODroSDur" description="Set a duration in minutes (1–90).">
       <cocoa class="ODSetDurationCommand"/>
       <direct-parameter type="integer" description="Minutes."/>
@@ -47,13 +40,6 @@
     </command>
     <command name="getAllTags" code="ODroGAlT" description="Titles of all tags.">
       <cocoa class="ODGetAllTagsCommand"/><result><type type="text" list="yes"/></result>
-    </command>
-    <command name="startPreset" code="ODroSPre" description="Start a preset (or a recent session) by name. A session in progress ends first, unless it already uses that preset.">
-      <cocoa class="ODStartPresetCommand"/>
-      <direct-parameter type="text" description="Preset name, as the session menu shows it."/>
-    </command>
-    <command name="getAllPresets" code="ODroGAlP" description="Names of all presets, in menu order.">
-      <cocoa class="ODGetAllPresetsCommand"/><result><type type="text" list="yes"/></result>
     </command>
   </suite>
 </dictionary>

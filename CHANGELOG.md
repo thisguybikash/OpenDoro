@@ -3,6 +3,53 @@
 OpenDoro is in beta. Beta versions are numbered like `2.1.0-beta.1` and published as pre-releases.
 `./release.sh <version>` uses the matching section below as the release notes.
 
+## 2.1.0-beta.3 (12 December 2026)
+
+The third beta of 2.1: lighter and keyboard-first. Titles, presets, recents and New Session are gone:
+a session is a tag and your durations. Start it with a shortcut and get back to work. In their place,
+you can choose your own colours.
+
+### Removed
+- **New Session** (⌘N and the toolbar's +), **session titles**, **presets** and **recents**, with
+  Settings → Presets and the list under the timer. A session is known by its tag on the timer, in the
+  menu bar, in Statistics, in exports and in Calendar.
+- AppleScript `setTitle`, `getTitle`, `startPreset` and `getAllPresets`, and the
+  `opendoro://title` and `opendoro://preset` URLs. `setTag`, `getTag` and `opendoro://tag` stay.
+- The Title column in the CSV export, and the Title field in a session's details and in Add Session.
+
+### Added
+- **Reset Cycle (↺)** in the toolbar, where + was, and **⌘R**: ends the session in progress (saved as
+  incomplete) and goes back to the first session. It's off when there's nothing to reset and under
+  Commitment Mode. The ‹ › arrows stay.
+- **Choose Tag** global shortcut (⌃⌥T): the tag menu opens from the menu bar icon, ready for the arrow
+  keys, typing a tag's name and Return, without opening the window.
+- **Keys on the Timer tab:** T opens the tag menu, ← and → step through the cycle, Space starts and stops.
+- **A shortcut reminder under Start/Stop**, built from your own shortcuts, or a link to turn them on.
+- **Settings → Colours:**
+  - Pick the colour of Session, Short Break and Long Break: ten swatches, the macOS accent colour
+    (it follows System Settings), or any colour from the colour panel. Session's colour is also the
+    app's accent: buttons, switches, the chart, the streak calendar and the blocked-site page.
+  - Any colour is made lighter or darker where needed, keeping its hue, so it meets WCAG AA in light
+    and dark mode: white labels on buttons at 4.5:1, text at 4.5:1, the ring at 3:1.
+  - **Full-screen break:** Match Break, made from the colour of the break that's on, or one of five
+    palettes (Midnight, Forest, Ocean, Ember, Graphite). White text reads on every one.
+  - **Menu bar icon colour:** Off, During Breaks (as before) or Always, in the phase's colour.
+  - Reset to Defaults. The defaults are the beta 2 look: violet sessions, orchid breaks.
+- The menu bar icon's menu shows each item's global shortcut, a Tag submenu and Reset Cycle.
+
+### Changed
+- **Global shortcuts are on** for new installs, and so is Hide Window When Timer Starts. An upgrade
+  keeps your settings.
+- Changing a duration always changes the session in progress (there are no presets to keep it).
+- Picking a tag while a session runs keeps its time; the session is recorded under the new tag.
+- The line under the tag says what's on: Session, Short Break or Long Break.
+- About and the Settings header say it plainly: no account, no subscription, no telemetry.
+
+### Upgrading
+- Your data is backed up first (`Backup-<date>-v3` in the data folder). The upgrade then removes
+  `presets.json` and saves your history without titles. Every session, its tag and its times are kept.
+- The timer goes back to your default durations; a session in progress keeps its length.
+
 ## 2.1.0-beta.2 (11 December 2026)
 
 The second beta of 2.1: a new look. Liquid Glass on macOS 26, a violet palette, new icons and a new app icon.

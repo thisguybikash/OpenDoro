@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 
 /// Menu-bar item with Flow's five icon styles. Left click toggles the main window;
@@ -33,29 +34,44 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let e = NSApp.currentEvent
         if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true {
-            let m = buildMenu()
-            item.menu = m
-            item.button?.performClick(nil)
-            item.menu = nil
+            pop(buildMenu())
         } else {
             WindowManager.shared.toggleMainWindow()
         }
     }
 
+    /// The "Choose tag" shortcut: the tag menu opens from the icon, ready for the arrow keys,
+    /// typing a tag's name and Return, without opening the window.
+    func showTagMenu() {
+        guard !c.isLocked else { NSSound.beep(); return }
+        pop(SessionMenu.menu(c))
+    }
+
+    private func pop(_ m: NSMenu) {
+        item.menu = m
+        item.button?.performClick(nil)
+        item.menu = nil
+    }
+
     private func buildMenu() -> NSMenu {
         let m = NSMenu()
-        func add(_ t: String, _ key: String = "", enabled: Bool = true, _ f: @escaping @MainActor () -> Void) {
+        @discardableResult
+        func add(_ t: String, _ key: String = "", hotkey: HotkeyAction? = nil, enabled: Bool = true,
+                 _ f: @escaping @MainActor () -> Void) -> NSMenuItem {
             let i = ClosureMenuItem(title: t, keyEquivalent: key, action: f)
             i.isEnabled = enabled
+            if let hotkey { showShortcut(hotkey, on: i) }
             m.addItem(i)
+            return i
         }
         let running = c.state == .running
-        add(running ? "Stop" : "Start", enabled: !running || c.canStop) { [c] in c.toggle() }
-        add(c.phase.isBreak ? "Skip break" : "Skip session", enabled: c.canSkip) { [c] in c.skip() }
-        add("Restart cycle", enabled: c.canRestartCycle) { [c] in c.restartCycle() }
-        add("New Session…", "n", enabled: !c.isLocked) { WindowManager.shared.showNewSession() }
+        add(running ? "Stop" : "Start", hotkey: .toggleTimer, enabled: !running || c.canStop) { [c] in c.toggle() }
+        add(c.phase.isBreak ? "Skip Break" : "Skip Session", hotkey: .skip, enabled: c.canSkip) { [c] in c.skip() }
+        add("Reset Cycle", hotkey: .resetCycle, enabled: c.canRestartCycle) { [c] in c.restartCycle() }
+        let tag = add("Tag: \(c.selectedTag?.title ?? "None")", hotkey: .chooseTag, enabled: !c.isLocked) {}
+        tag.submenu = SessionMenu.menu(c)
         m.addItem(.separator())
-        add("Show Window") { WindowManager.shared.showMainWindow() }
+        add("Show Window", hotkey: .toggleWindow) { WindowManager.shared.showMainWindow() }
         add("Mini Window") { WindowManager.shared.showMiniWindow() }
         add("Statistics") { WindowManager.shared.showStatistics() }
         add("Settings…", ",") { WindowManager.shared.showSettings() }
@@ -64,11 +80,31 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return m
     }
 
+    /// Shows a global shortcut next to its menu item, as the menu's own shortcuts are shown.
+    /// Only while global shortcuts are on, and only for letter, number and Space keys.
+    private func showShortcut(_ a: HotkeyAction, on i: NSMenuItem) {
+        guard c.settings.enableGlobalHotkeys else { return }
+        let combo = c.settings.hotkeys[a] ?? a.defaultCombo
+        let key = combo.key == "Space" ? " " : combo.key.lowercased()
+        guard key.count == 1 else { return }
+        var flags: NSEvent.ModifierFlags = []
+        if combo.modifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        if combo.modifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if combo.modifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if combo.modifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        i.keyEquivalent = key
+        i.keyEquivalentModifierMask = flags
+    }
+
     private func render() {
         guard let b = item.button else { return }
         let s = c.settings
         let isBreak = c.phase.isBreak
-        let tint: NSColor? = (isBreak && s.coloredMenuBarIcon) ? Theme.breakNS : nil
+        let colored = s.menuBarColoring == .always || (s.menuBarColoring == .breaks && isBreak)
+        // Shapes (the pill, the ring) take the fill colour; text the text colour, which is lighter
+        // on a dark menu bar.
+        let tint: NSColor? = colored ? Theme.nsColor(for: c.phase) : nil
+        let textTint: NSColor? = colored ? Theme.palette(c.phase).textNS : nil
         let time = formatTime(c.remaining)
         let showTime = c.state != .pending
         var text = showTime ? time : ""
@@ -83,22 +119,22 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             // outlined while stopped or waiting to start.
             b.image = Self.pillImage(time: time, filled: c.state == .running, tint: tint)
             let label = s.labelInMenuBarIcon && c.phase == .focus && showTime ? c.label + " " : ""
-            b.attributedTitle = attributed(label, NSFont.systemFont(ofSize: 13, weight: .medium), tint)
+            b.attributedTitle = attributed(label, NSFont.systemFont(ofSize: 13, weight: .medium), textTint)
         case .default:
             b.image = symbol(running: c.state == .running, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, tint)
+            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
         case .classic:
             b.image = showTime ? nil : symbol(running: c.state == .running, tint: tint)
-            b.attributedTitle = attributed(text, font, tint)
+            b.attributedTitle = attributed(text, font, textTint)
         case .solid:
             b.image = solidImage(text.isEmpty ? formatTime(c.remaining) : text, font: font, tint: tint)
             b.attributedTitle = NSAttributedString(string: "")
         case .circular:
             b.image = ringImage(progress: c.progress, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, tint)
+            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
         case .progressBar:
             b.image = barImage(progress: c.progress, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, tint)
+            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
         }
         b.toolTip = "OpenDoro — \(c.label)"
     }

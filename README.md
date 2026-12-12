@@ -1,11 +1,10 @@
 # OpenDoro
 
-A free, open-source menu-bar Pomodoro app for macOS 14+. It covers the feature set of
-paid focus timers like Flow, with every feature unlocked, plus a few extras: a glow around
-the screen edges when a session ends, a fixed-width pill timer in the menu bar, website
-blocking across eight browsers, and AppleScript/URL automation.
+A free, open-source, keyboard-first Pomodoro timer for the macOS menu bar (macOS 14+). Press a
+shortcut to start a session and get back to work; you rarely need to open the window. A session is
+just a tag and your durations: there's nothing else to set up.
 
-It has no account, no subscription and no network calls. All data stays in
+It has no account, no subscription, no telemetry and no network calls. All data stays in
 `~/Library/Application Support/OpenDoro/`.
 
 | Timer | Statistics | Settings |
@@ -63,13 +62,16 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - Stop keeps the remaining time; skip and restart cycle.
   - Change the duration by clicking the time; custom durations from 1 to 90 minutes.
   - Auto-start breaks and sessions.
-- **Sessions and presets:**
-  - The main window shows the session's tag, with its title underneath.
-  - New Session (⌘N or +): a sheet with an optional title, a tag and its own durations, kept as a preset if you like.
-  - Sessions started with a title or custom durations go into Recents (the last 6); pin any of them as a preset.
-  - Presets and recents are listed under the timer and in the menu on the tag; start one, or switch the session in progress to it. Reorder and edit them in Settings → Presets.
+- **Keyboard first:** global shortcuts (on by default) start and stop the timer, skip, reset the cycle,
+  choose a tag from the menu bar icon and show the window, from any app. The timer shows yours as a reminder.
+- **Sessions are tags:** the tag is how a session appears on the timer, in the menu bar, in Statistics,
+  in exports and in Calendar. Change it any time; a running session keeps its time.
+- **Reset Cycle (↺ or ⌘R)** goes back to the first session.
 - **Commitment Mode:** you can't stop, skip or restart a running session.
 - **Tags:** add, edit, reorder and delete tags with colours.
+- **Colours:** choose the colour of sessions, short breaks and long breaks (swatches, the macOS accent
+  colour, or any colour), and the full-screen break's background (matching the break, or one of five
+  palettes). Colours are adjusted where needed to stay readable (WCAG AA) in light and dark mode.
 - **App & Web Blocker:**
   - Apps are hidden while a session runs.
   - Websites are blocked in Safari, Chrome, Edge, Brave, Vivaldi, Opera, Sidekick and Arc.
@@ -85,12 +87,14 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
 - **Windows:**
   - One main window with Timer, Statistics and Settings tabs in its toolbar (⌘1–3), plus a mini window and a fullscreen break.
   - The timer is a ring that empties as time runs out, with the time it ends.
-  - Keep on top, and hide the window when the timer starts.
-- **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured icon during breaks; session title in the menu bar.
+  - Keep on top, and hide the window when the timer starts (on by default).
+- **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
 - **Launch:** at login, show the window, reset the cycle, start the timer.
 - **Calendar sync:** completed sessions are added to a calendar you choose.
-- **Shortcuts:** Space, Esc, ⌘N, ⌘1–3, ⌘, and ⌘W locally, plus four recordable global hotkeys.
-- **Automation:** an AppleScript dictionary (`start`, `stop`, `skip`, `getTimerStatus`, `setDuration 50 for "session"`, `startPreset "Deep work"`, …) and `opendoro://` URLs.
+- **Shortcuts:**
+  - Global, recordable: start/stop ⌃⌥P, skip ⌃⌥S, reset cycle ⌃⌥R, choose tag ⌃⌥T, show/hide window ⌃⌥F.
+  - In the window: Space, T, ← →, ⌘R, ⌘1–3, ⌘,, Esc and ⌘W.
+- **Automation:** an AppleScript dictionary (`start`, `stop`, `skip`, `reset`, `getTimerStatus`, `setTag "Work"`, `setDuration 50 for "session"`, …) and `opendoro://` URLs (`start`, `toggle`, `tag?name=Work`, …).
 
 Not included, because these need Apple developer signing or other platforms: iCloud Timer Sync, Apple Health, Widgets and Live Activity.
 

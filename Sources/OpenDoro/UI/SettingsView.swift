@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case general, customDurations, presets, presetEdit(UUID), tags, tagEdit(UUID), blocker, calendar, shortcuts, howItWorks,
+    case general, customDurations, colors, tags, tagEdit(UUID), blocker, calendar, shortcuts, howItWorks,
          automation, about
 }
 
@@ -25,8 +25,7 @@ struct SettingsView: View {
             case nil: SettingsRoot(c: c, nav: nav)
             case .general: GeneralSettings(c: c, nav: nav)
             case .customDurations: CustomDurationsPage(c: c, nav: nav)
-            case .presets: PresetsPage(c: c, nav: nav)
-            case .presetEdit(let id): PresetEditPage(c: c, nav: nav, presetID: id)
+            case .colors: ColorsPage(c: c, nav: nav)
             case .tags: TagsPage(c: c, nav: nav)
             case .tagEdit(let id): TagEditPage(c: c, nav: nav, tagID: id)
             case .blocker: BlockerPage(c: c, nav: nav)
@@ -73,31 +72,10 @@ struct SettingsRoot: View {
                 AppIconView(tile: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("OpenDoro").font(.system(size: 15, weight: .semibold))
-                    Text("Every feature unlocked. No account, no subscription.").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("No account, no subscription, no telemetry.").font(.system(size: 12)).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 4)
-
-            if let p = c.activePreset {
-                let tint = c.selectedTag?.color ?? Theme.accent
-                Button { nav.push(.presetEdit(p.id)) } label: {
-                    HStack {
-                        IconView(.sliders, size: 18).foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.pinned ? "Preset active" : "Recent session active").font(.system(size: 12, weight: .semibold))
-                            Text("Durations below come from “\(p.name(tags: c.tags))”. Changes here update it.")
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        IconView(.chevronRight, size: 14).foregroundStyle(.tertiary)
-                    }
-                    .padding(10)
-                    .glassPanelButtonFace(tint: tint)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Edit “\(p.name(tags: c.tags))”")
-            }
 
             SettingsSection(title: "Sessions") {
                 durationRow("Session Duration", .focus, icon: .target)
@@ -112,7 +90,6 @@ struct SettingsRoot: View {
             }
 
             SettingsSection(title: "Focus") {
-                StandardRow(title: "Presets", value: "\(c.pinnedPresets.count)", icon: .bookmark) { nav.push(.presets) }
                 StandardRow(title: "Tags", value: "\(c.tags.count)", icon: .tag) { nav.push(.tags) }
                 StandardRow(title: "App & Web Blocker", value: blockerSummary, icon: .shield) { nav.push(.blocker) }
                 ToggleRow(title: "Commitment Mode", description: "When enabled, you can't stop, skip or restart a running session.",
@@ -122,7 +99,8 @@ struct SettingsRoot: View {
 
             SettingsSection(title: "Settings") {
                 StandardRow(title: "General", icon: .settings) { nav.push(.general) }
-                StandardRow(title: "Keyboard Shortcuts", icon: .keyboard) { nav.push(.shortcuts) }
+                StandardRow(title: "Keyboard Shortcuts", value: c.settings.enableGlobalHotkeys ? "On" : "Off", icon: .keyboard) { nav.push(.shortcuts) }
+                StandardRow(title: "Colours", icon: .palette) { nav.push(.colors) }
             }
 
             SettingsSection(title: "About") {
@@ -185,8 +163,8 @@ struct GeneralSettings: View {
                             footer: "OpenDoro is a menu bar app without a Dock icon. If you can't see the timer, the menu bar may be full; hold ⌘ and drag icons to rearrange them.") {
                 SelectionRow(title: "Menu Bar Icon", icon: .menuBar, selection: $c.settings.menuBarIconStyle,
                              options: MenuBarIconStyle.allCases) { $0.title }
-                ToggleRow(title: "Show colored icon during break", icon: .palette, isOn: $c.settings.coloredMenuBarIcon)
-                ToggleRow(title: "Show session title in menu bar icon", icon: .text, isOn: $c.settings.labelInMenuBarIcon)
+                ToggleRow(title: "Show tag in menu bar icon", icon: .text, isOn: $c.settings.labelInMenuBarIcon)
+                StandardRow(title: "Menu Bar Colour", value: c.settings.menuBarColoring.title, icon: .palette) { nav.push(.colors) }
             }
 
             SettingsSection(title: "Notifications") {
@@ -225,8 +203,7 @@ struct CustomDurationsPage: View {
 
     var body: some View {
         DetailPage(title: "Custom Durations", onBack: nav.back) {
-            SettingsSection(title: c.activePreset.map { "\($0.pinned ? "Preset" : "Recent"): \($0.name(tags: c.tags))" },
-                            footer: "Set custom durations for your sessions and breaks (1–90 minutes).") {
+            SettingsSection(footer: "Set custom durations for your sessions and breaks (1–90 minutes).") {
                 stepper("Session Duration", .focus)
                 stepper("Short Break", .shortBreak)
                 stepper("Long Break", .longBreak)
@@ -305,8 +282,8 @@ struct HowItWorksPage: View {
         }
     }
     static let steps: [(String, String)] = [
-        ("Pick one task", "Choose a tag, or a preset from the list under the timer, or start a New Session (⌘N or +) with a title, so you know exactly what this session is for."),
-        ("Work for one session", "Focus until the timer ends. Stop keeps your remaining time if you're interrupted."),
+        ("Pick one task", "Choose a tag for it: from the chip on the timer, with T, or from any app with the Choose Tag shortcut (⌃⌥T by default)."),
+        ("Start and get back to work", "Press the Start or Stop shortcut (⌃⌥P by default) from any app, or Space in the window. Stop keeps your remaining time if you're interrupted."),
         ("Take a short break", "Step away for a few minutes. Breaks are part of the method, not a reward."),
         ("Repeat the cycle", "After a set number of sessions (4 by default) you get a long break."),
         ("Review your progress", "The Statistics tab shows your sessions by day, week, month and year, plus your streak."),
@@ -321,18 +298,18 @@ struct AutomationPage: View {
             SettingsSection(title: "AppleScript") {
                 code("""
                 tell application "OpenDoro"
-                    start
-                    setTitle "Write report"
+                    setTag "Work"
                     setDuration 50 for "session"
+                    start
                     getTime
                 end tell
                 """)
             }
             SettingsSection(title: "Commands", footer: "getTimerStatus returns phase, state, remaining time and cycle position in one line.") {
-                code("start · stop · skip · previous · reset · show · hide\ngetPhase · getState · getTime · getTimerStatus\nsetTitle · getTitle · setDuration · getDuration\nsetTag · getTag · getAllTags\nstartPreset · getAllPresets")
+                code("start · stop · skip · previous · reset · show · hide\ngetPhase · getState · getTime · getTimerStatus\nsetDuration · getDuration\nsetTag · getTag · getAllTags")
             }
             SettingsSection(title: "URL scheme") {
-                code("opendoro://start   opendoro://stop   opendoro://toggle\nopendoro://skip    opendoro://reset  opendoro://show\nopendoro://title?text=Deep%20work  opendoro://tag?name=Work\nopendoro://duration?minutes=50&phase=session\nopendoro://preset?name=Deep%20work")
+                code("opendoro://start   opendoro://stop   opendoro://toggle\nopendoro://skip    opendoro://reset  opendoro://show\nopendoro://tag?name=Work\nopendoro://duration?minutes=50&phase=session")
             }
         }
     }
@@ -352,7 +329,7 @@ struct AboutPage: View {
                 Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            SettingsSection(footer: "OpenDoro is an independent app. It isn't affiliated with Flow or Yugen GmbH, or with Raycast.") {
+            SettingsSection(footer: "OpenDoro needs no account and sends nothing anywhere: no telemetry, no analytics. Your settings and history stay in the data folder on this Mac. OpenDoro is an independent app. It isn't affiliated with Flow or Yugen GmbH, or with Raycast.") {
                 StandardRow(title: "Data folder", icon: .folder, chevron: false) { NSWorkspace.shared.open(Store.directory) }
             }
             VStack(alignment: .leading, spacing: 4) {

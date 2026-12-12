@@ -91,9 +91,8 @@ final class CalendarSync {
         guard let cal else { return }
         let e = EKEvent(eventStore: store)
         e.calendar = cal
-        // "Title · Tag", or just one of them; "Session" when the session has neither.
-        e.title = [normalizedTitle(r.title), tag?.title].compactMap { $0 }.joined(separator: " · ")
-        if e.title.isEmpty { e.title = r.label(tag: nil) }
+        // The tag's name, or "Session".
+        e.title = r.label(tag: tag)
         e.startDate = r.startedAt
         e.endDate = r.endedAt
         e.notes = "Completed with OpenDoro · \(formatMinutes(r.focusedSeconds)) focused"
@@ -117,13 +116,14 @@ enum LaunchAtLogin {
 // MARK: - Global hotkeys (Carbon; no Accessibility permission needed)
 
 enum HotkeyAction: String, Codable, CaseIterable, Identifiable, CodingKeyRepresentable {
-    case toggleTimer, skip, resetCycle, toggleWindow
+    case toggleTimer, skip, resetCycle, chooseTag, toggleWindow
     var id: String { rawValue }
     var title: String {
         switch self {
         case .toggleTimer: return "Start or stop timer"
         case .skip: return "Skip session or break"
         case .resetCycle: return "Reset cycle"
+        case .chooseTag: return "Choose tag"
         case .toggleWindow: return "Show or hide window"
         }
     }
@@ -133,6 +133,7 @@ enum HotkeyAction: String, Codable, CaseIterable, Identifiable, CodingKeyReprese
         case .toggleTimer: return KeyCombo(keyCode: UInt32(kVK_ANSI_P), modifiers: m, key: "P")
         case .skip: return KeyCombo(keyCode: UInt32(kVK_ANSI_S), modifiers: m, key: "S")
         case .resetCycle: return KeyCombo(keyCode: UInt32(kVK_ANSI_R), modifiers: m, key: "R")
+        case .chooseTag: return KeyCombo(keyCode: UInt32(kVK_ANSI_T), modifiers: m, key: "T")
         case .toggleWindow: return KeyCombo(keyCode: UInt32(kVK_ANSI_F), modifiers: m, key: "F")
         }
     }

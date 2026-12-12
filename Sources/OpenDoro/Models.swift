@@ -24,6 +24,19 @@ enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// When the menu bar icon takes the phase's colour.
+enum MenuBarColoring: String, Codable, CaseIterable, Identifiable {
+    case off, breaks, always
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .breaks: return "During Breaks"
+        case .always: return "Always"
+        }
+    }
+}
+
 enum WebListType: String, Codable, CaseIterable, Identifiable {
     case block, allow
     var id: String { rawValue }
@@ -63,7 +76,7 @@ struct DurationConfig: Codable, Equatable, Hashable {
 
 /// Old key names, from before "Flow" was renamed to "Session". Read only, never written.
 private enum LegacyKeys: String, CodingKey {
-    case flowMinutes, startFlowAutomatically, flowCompleteSound, titleInMenuBarIcon
+    case flowMinutes, startFlowAutomatically, flowCompleteSound, titleInMenuBarIcon, coloredMenuBarIcon
 }
 
 extension DurationConfig {
@@ -87,7 +100,7 @@ extension DurationConfig {
 
 struct AppSettings: Codable, Equatable {
     /// Version of the saved data layout (see `Migration`).
-    static let currentSchemaVersion = 3
+    static let currentSchemaVersion = 4
     var schemaVersion = AppSettings.currentSchemaVersion
     // Sessions
     var durations = DurationConfig()
@@ -100,13 +113,17 @@ struct AppSettings: Codable, Equatable {
     // Appearance / windows
     var appearance: AppearanceMode = .system
     var fullscreenAtStartOfBreak = false
-    var hideWindowOnTimerStart = false
+    /// On for new installs: start the timer and get back to work.
+    var hideWindowOnTimerStart = true
     var keepWindowOnTop = false
     // Menu bar
     var menuBarIconStyle: MenuBarIconStyle = .pill
     var menuBarPillMigrated = true
-    var coloredMenuBarIcon = true
+    var menuBarColoring: MenuBarColoring = .breaks
+    /// Shows the tag's name next to the time.
     var labelInMenuBarIcon = false
+    // Colours
+    var colors = PhaseColors()
     // Notifications and sound
     var allowNotifications = true
     var sessionCompleteSound = "Glass"
@@ -126,8 +143,8 @@ struct AppSettings: Codable, Equatable {
     // Calendar
     var syncWithCalendar = false
     var calendarIdentifier: String?
-    // Keyboard shortcuts
-    var enableGlobalHotkeys = false
+    // Keyboard shortcuts (on for new installs: the app is meant to be used from the keyboard)
+    var enableGlobalHotkeys = true
     var hotkeys: [HotkeyAction: KeyCombo] = [:]
 
     init() {}
@@ -157,7 +174,13 @@ struct AppSettings: Codable, Equatable {
         menuBarPillMigrated = v(.menuBarPillMigrated, false)
         if !menuBarPillMigrated { menuBarIconStyle = .pill; menuBarPillMigrated = true }
         glowScreenEdgesOnCompletion = v(.glowScreenEdgesOnCompletion, d.glowScreenEdgesOnCompletion)
-        coloredMenuBarIcon = v(.coloredMenuBarIcon, d.coloredMenuBarIcon)
+        // Before 2.1 the menu bar colour was a switch: on meant "during breaks".
+        if let m = try? c.decodeIfPresent(MenuBarColoring.self, forKey: .menuBarColoring) {
+            menuBarColoring = m
+        } else if let on = try? old.decodeIfPresent(Bool.self, forKey: .coloredMenuBarIcon) {
+            menuBarColoring = on ? .breaks : .off
+        }
+        colors = v(.colors, d.colors)
         labelInMenuBarIcon = v(.labelInMenuBarIcon, .titleInMenuBarIcon, d.labelInMenuBarIcon)
         allowNotifications = v(.allowNotifications, d.allowNotifications)
         sessionCompleteSound = v(.sessionCompleteSound, .flowCompleteSound, d.sessionCompleteSound)
@@ -181,7 +204,7 @@ struct AppSettings: Codable, Equatable {
 
 // MARK: - Tags
 
-/// A name and a colour for grouping sessions. Durations live in presets (Presets.swift).
+/// A name and a colour. Sessions are known by their tag in the timer, the menu bar and Statistics.
 struct Tag: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var title: String
@@ -202,8 +225,6 @@ struct Tag: Codable, Identifiable, Equatable, Hashable {
 struct SessionRecord: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var phase: Phase
-    /// nil for an untitled session and for breaks.
-    var title: String?
     var tagID: UUID?
     var startedAt: Date
     var endedAt: Date
@@ -215,10 +236,10 @@ struct SessionRecord: Codable, Identifiable, Equatable, Hashable {
     /// Wall-clock length including stops ("Duration With Interruptions").
     var durationWithInterruptions: TimeInterval { endedAt.timeIntervalSince(startedAt) }
 
-    /// Name for lists: the title, else the tag's name (or "Session"), or the break's name.
+    /// Name for lists: the tag's name (or "Session"), or the break's name.
+    /// Records saved before 2.1 may have a title; it's no longer read.
     func label(tag: Tag?) -> String {
-        if let t = normalizedTitle(title) { return t }
-        return phase.isBreak ? phase.title : tag?.title ?? phase.title
+        phase.isBreak ? phase.title : tag?.title ?? phase.title
     }
 }
 
@@ -245,7 +266,7 @@ enum Store {
 
     /// Whether anything besides settings was saved here. Older versions only wrote
     /// settings.json after a setting changed, so its absence alone doesn't mean a new install.
-    static var hasSavedData: Bool { ["tags", "sessions", "state"].contains(where: exists) }
+    static var hasSavedData: Bool { ["tags", "sessions", "state", "presets"].contains(where: exists) }
 
     static func save<T: Encodable>(_ value: T?, _ name: String) {
         let url = directory.appendingPathComponent(name + ".json")
@@ -278,57 +299,17 @@ enum Store {
 
 // MARK: - Helpers
 
+/// Trims spaces and line breaks; an empty string becomes nil.
+func normalizedTitle(_ s: String?) -> String? {
+    guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+    return t
+}
+
 extension Color {
     init(hex: String) {
         var v: UInt64 = 0
         Scanner(string: hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&v)
         self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
-    }
-}
-
-/// The app's colours, taken from its icon: a violet glass hourglass (#9D5FFF), fading to lavender
-/// (#C4A4FA) where the light comes through, on a white tile.
-///
-/// Each colour meets WCAG 2.2 AA where it's used. Text needs 4.5:1 against its background, and a
-/// button's white label 4.5:1 against the button. Shapes that carry meaning (the ring, a switch,
-/// a bar in the chart) need 3:1. The brand violet itself is 3.8:1 on white, short for text, so text
-/// and filled buttons use a deeper violet, and dark mode a lighter one for text.
-enum Theme {
-    /// The brand violet, exactly as in the icon. Graphics only, never text.
-    static let brandNS = rgb(0x9D5FFF)
-
-    /// Fills and tints: Start/Stop, switches, sliders, segmented controls, the ring, the cycle dots,
-    /// chart bars. The violet of a filled macOS button, as in the reference: white labels on it
-    /// read at 5.7:1 (light) and 4.5:1 (dark). Against the window: 5.7:1 on white, 3.7:1 on the
-    /// dark window and 3.2:1 on a dark card.
-    static let accentNS = dynamic(light: 0x7C3AED, dark: 0x8B52F7)
-    static let accent = Color(nsColor: accentNS)
-
-    /// Text and glyphs in the accent colour (links, the Statistics dates, icons on glass):
-    /// The button violet in light mode, 5.7:1 on white (4.9:1 on a pop-up menu's grey), and a lighter
-    /// violet in dark mode, 5.9:1 on the dark window and 4.9:1 on a card.
-    static let accentText = Color(nsColor: dynamic(light: 0x7C3AED, dark: 0xB180FF))
-
-    /// Breaks: orchid, the violet's neighbour, deep enough that a white label still reads on it
-    /// (5.3:1 light, 4.8:1 dark) and the ring stands out from the window (5.3:1, 3.5:1).
-    static let breakNS = dynamic(light: 0xAE12E2, dark: 0xB42DE1)
-    static let breakTint = Color(nsColor: breakNS)
-
-    /// Brighter versions for the screen-edge glow, which is light, not text: the brand violet
-    /// when a session ends, and a light orchid when a break ends.
-    static let accentGlowNS = rgb(0x9D5FFF)
-    static let breakGlowNS = rgb(0xD48CF5)
-
-    static func color(for p: Phase) -> Color { p.isBreak ? breakTint : accent }
-
-    private static func rgb(_ hex: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-
-    /// A colour that follows the appearance: light and dark.
-    private static func dynamic(light: UInt32, dark: UInt32) -> NSColor {
-        NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? rgb(dark) : rgb(light) }
     }
 }
 

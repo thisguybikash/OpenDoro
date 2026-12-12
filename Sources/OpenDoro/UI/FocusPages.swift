@@ -128,7 +128,7 @@ struct TagsPage: View {
 
     var body: some View {
         DetailPage(title: "Manage Tags", onBack: nav.back) {
-            SettingsSection(footer: "Organize sessions with tags. Statistics can show your time by tag.") {
+            SettingsSection(footer: "A session is known by its tag: on the timer, in the menu bar and in Statistics. Choose one from the chip on the timer, with T, or from any app with the Choose Tag shortcut.") {
                 if c.tags.isEmpty {
                     Text("No Tags").foregroundStyle(.secondary).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
@@ -194,134 +194,11 @@ struct TagEditPage: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     let n = c.records.filter { $0.tagID == tagID }.count
-                    let m = c.pinnedPresets.filter { $0.tagID == tagID }.count
-                    let users = [n > 0 ? "\(n) session\(n == 1 ? "" : "s")" : nil, m > 0 ? "\(m) preset\(m == 1 ? "" : "s")" : nil]
-                        .compactMap { $0 }.joined(separator: " and ")
-                    Text(users.isEmpty ? "This can't be undone." : "This tag is used by \(users), which will lose it. This can't be undone.")
+                    Text(n == 0 ? "This can't be undone."
+                         : "\(n) recorded session\(n == 1 ? "" : "s") will lose this tag and show as “Session”. This can't be undone.")
                 }
             } else {
                 Text("This tag no longer exists.").foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-// MARK: - Presets
-
-/// Presets in the order the session menu lists them, then the recents.
-struct PresetsPage: View {
-    @ObservedObject var c: TimerController
-    @ObservedObject var nav: SettingsNav
-
-    var body: some View {
-        DetailPage(title: "Presets", onBack: nav.back) {
-            let pinned = c.pinnedPresets
-            SettingsSection(footer: "Presets appear in this order under the timer and in the session menu, which opens from the tag.") {
-                if pinned.isEmpty {
-                    Text("No Presets").foregroundStyle(.secondary).padding(.horizontal, 12)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                }
-                ForEach(Array(pinned.enumerated()), id: \.element.id) { i, p in
-                    PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
-                        RowIconButton(icon: .chevronUp, help: "Move Up") { c.movePreset(p.id, by: -1) }.disabled(i == 0)
-                        RowIconButton(icon: .chevronDown, help: "Move Down") { c.movePreset(p.id, by: 1) }.disabled(i == pinned.count - 1)
-                    }
-                }
-                StandardRow(title: "Add Preset", icon: .plus, chevron: false) { nav.push(.presetEdit(c.addPreset())) }
-            }
-            let recents = c.recentPresets
-            SettingsSection(title: "Recents",
-                            footer: "Sessions you started with a title or custom durations. Only the last \(Preset.maxRecents) are kept; pin one to keep it as a preset.") {
-                if recents.isEmpty {
-                    Text("No Recent Sessions").foregroundStyle(.secondary).padding(.horizontal, 12)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                }
-                ForEach(recents) { p in
-                    PresetRow(c: c, preset: p, open: { nav.push(.presetEdit(p.id)) }) {
-                        RowIconButton(icon: .pin, help: "Save as Preset") { c.pinPreset(p.id) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// One preset or recent: tag colour, name, tag and whether it's in use, its session length.
-struct PresetRow<Accessories: View>: View {
-    @ObservedObject var c: TimerController
-    let preset: Preset
-    let open: () -> Void
-    @ViewBuilder var accessories: Accessories
-
-    var body: some View {
-        let tag = c.tags.first { $0.id == preset.tagID }
-        let inUse = c.setup.presetID == preset.id
-        // The tag only needs naming when the title is the name.
-        let detail = [normalizedTitle(preset.title) != nil ? tag?.title : nil, inUse ? "In use" : nil].compactMap { $0 }
-        HStack(spacing: 10) {
-            TagDot(color: tag?.color, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(preset.name(tags: c.tags)).font(.system(size: 13)).lineLimit(1)
-                if !detail.isEmpty {
-                    Text(detail.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            Text("\(preset.durations.focusMinutes) min").font(.system(size: 13)).foregroundStyle(.secondary)
-            accessories
-            Button(action: open) { IconView(.chevronRight, size: 14) }.buttonStyle(.plain).foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .frame(minHeight: 40)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
-    }
-}
-
-/// Edits a preset or recent in place. If the timer is using it, changes apply right away.
-struct PresetEditPage: View {
-    @ObservedObject var c: TimerController
-    @ObservedObject var nav: SettingsNav
-    let presetID: UUID
-    @StateObject private var confirmDelete = Local(false)
-
-    var body: some View {
-        let found = c.presets.preset(presetID)
-        DetailPage(title: found?.pinned == false ? "Recent Session" : "Preset", onBack: nav.back) {
-            if let p = found {
-                let kind = p.pinned ? "preset" : "recent session"
-                let inUse = c.setup.presetID == p.id
-                let b = Binding(get: { c.presets.preset(presetID) ?? p }, set: { c.updatePreset($0) })
-                SettingsSection(footer: "Without a title, it's named after its tag.") {
-                    TextFieldWithTitleRow(title: "Title", placeholder: "Optional", text: Binding(
-                        get: { b.wrappedValue.title ?? "" },
-                        set: { b.wrappedValue.title = $0.isEmpty ? nil : $0 }))
-                    TagPickerRow(tags: c.tags, selection: b.tagID)
-                }
-                SettingsSection(title: "Durations", footer: inUse ? "The timer is using this \(kind), so changes apply right away." : nil) {
-                    DurationRows(durations: b.durations)
-                }
-                if !p.pinned {
-                    SettingsSection(footer: "Presets stay until you delete them. Recents keep only the last \(Preset.maxRecents) sessions.") {
-                        StandardRow(title: "Save as Preset", icon: .pin, chevron: false) { c.pinPreset(presetID) }
-                    }
-                }
-                SettingsSection {
-                    StandardRow(title: p.pinned ? "Delete Preset" : "Remove from Recents", chevron: false, role: .destructive) {
-                        confirmDelete.value = true
-                    }
-                }
-                .alert(p.pinned ? "Delete preset “\(p.name(tags: c.tags))”?" : "Remove “\(p.name(tags: c.tags))” from Recents?",
-                       isPresented: $confirmDelete.value) {
-                    Button(p.pinned ? "Delete" : "Remove", role: .destructive) { c.deletePreset(presetID); nav.back() }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text((inUse ? "The timer is using it and goes back to your default durations. " : "")
-                         + "Sessions you've recorded don't change.")
-                }
-            } else {
-                Text("This preset no longer exists.").foregroundStyle(.secondary)
             }
         }
     }
@@ -335,15 +212,7 @@ struct ShortcutsPage: View {
 
     var body: some View {
         DetailPage(title: "Keyboard Shortcuts", onBack: nav.back) {
-            SettingsSection(title: "Local Shortcuts", footer: "Local shortcuts work while an OpenDoro window is in front.") {
-                keyRow("Start or stop timer", "Space")
-                keyRow("Go back, or close window", "Esc")
-                keyRow("New session", "⌘ N")
-                keyRow("Timer, Statistics, Settings", "⌘ 1–3")
-                keyRow("Open settings", "⌘ ,")
-                keyRow("Close window", "⌘ W")
-            }
-            SettingsSection(title: "Global Shortcuts", footer: "Global shortcuts work no matter which app is in front. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
+            SettingsSection(title: "Global Shortcuts", footer: "Global shortcuts work no matter which app is in front, so you can start a session and get on with your work without opening OpenDoro. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
                 ToggleRow(title: "Enable Global Hotkeys", icon: .command, isOn: $c.settings.enableGlobalHotkeys)
                 ForEach(HotkeyAction.allCases) { a in
                     HStack {
@@ -356,6 +225,16 @@ struct ShortcutsPage: View {
                     .padding(.horizontal, 12).frame(minHeight: 40)
                     .opacity(c.settings.enableGlobalHotkeys ? 1 : 0.5)
                 }
+            }
+            SettingsSection(title: "In the Window", footer: "These work while the OpenDoro window is in front. Space, T and the arrows work on the Timer tab.") {
+                keyRow("Start or stop timer", "Space")
+                keyRow("Choose tag", "T")
+                keyRow("Previous or next session", "← →")
+                keyRow("Reset cycle", "⌘ R")
+                keyRow("Timer, Statistics, Settings", "⌘ 1–3")
+                keyRow("Open settings", "⌘ ,")
+                keyRow("Go back, or close window", "Esc")
+                keyRow("Close window", "⌘ W")
             }
         }
     }

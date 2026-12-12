@@ -36,7 +36,8 @@ enum Snapshot {
         check(formatTime(c.remaining) == "1:30:00", "a 90-minute session shows 1:30:00")
         render(MainView(c: c, route: MainRoute()), "31-main-hours", out, size: mainSize)
         c.secondsPerMinute = 3; c.settings.durations.focusMinutes = 1
-        c.setTitle("Write the quarterly report")
+        let work = c.tags[0], study = c.tags[2]
+        c.selectTag(work.id)
         c.start()
         check(c.state == .running && c.phase == .focus, "session running")
         check(formatTime(c.remaining) == formatTime(c.plannedSeconds), "a session that has just started shows its full length")
@@ -57,7 +58,7 @@ enum Snapshot {
         wait(frozen + 0.8)
         let done = c.records.last
         check(done?.phase == .focus && done?.completed == true, "session completed and recorded")
-        check(done?.title == "Write the quarterly report" && c.label == "Short Break", "record keeps the session's title")
+        check(done?.tagID == work.id && c.label == "Short Break", "the record keeps the session's tag; the break shows its name")
         check((done?.focusedSeconds ?? 0) > 2.5 && (done?.focusedSeconds ?? 0) < 3.5, "stopped time excluded from focus time")
         check(c.phase == .shortBreak && c.state == .running, "short break auto-started")
         render(MainView(c: c, route: MainRoute()), "03-main-break", out, size: mainSize)
@@ -66,8 +67,7 @@ enum Snapshot {
 
         c.skip()
         check(c.phase == .focus && c.state == .running && c.position.step == 2, "skip break starts the next session")
-        check(c.records.last?.completed == false && c.records.last?.phase == .shortBreak && c.records.last?.title == nil,
-              "skipped break recorded as incomplete, without a title")
+        check(c.records.last?.completed == false && c.records.last?.phase == .shortBreak, "skipped break recorded as incomplete")
 
         c.settings.enableCommitmentMode = true
         c.stop(); c.skip(); c.restartCycle()
@@ -77,89 +77,68 @@ enum Snapshot {
         c.restartCycle()
         check(c.state == .pending && c.position.step == 0, "restart cycle returns to session 1")
 
-        // New sessions, presets and recents
-        let work = c.tags[0], study = c.tags[2]
-        var d50 = c.settings.durations; d50.focusMinutes = 50; d50.cycle = 2
-        check(c.startNew(title: "Deep work", tagID: work.id, durations: d50, saveAsPreset: true), "start a new session")
-        check(c.state == .running && c.position.step == 0 && c.label == "Deep work" && c.selectedTag == work
-              && c.durations.focusMinutes == 50 && c.cycleLength == 2, "a new session uses its title, tag and durations")
-        check(c.pinnedPresets.map { $0.name(tags: c.tags) } == ["Deep work"] && c.recentPresets.isEmpty, "saved as a preset")
-        c.setDuration(minutes: 45, for: .focus)
-        check(c.pinnedPresets.first?.durations.focusMinutes == 45 && c.settings.durations.focusMinutes == 1
-              && abs(c.session!.totalDuration - 45 * c.secondsPerMinute) < 0.01, "changing durations updates the preset in use, not the defaults")
-        let deepID = c.pinnedPresets[0].id
-        c.settings.enableCommitmentMode = true
-        check(!c.startNew(title: "Other", tagID: nil, durations: d50) && c.label == "Deep work", "Commitment Mode blocks starting something else")
-        c.settings.enableCommitmentMode = false
-        c.restartCycle()
-        c.startNew(title: " Report ", tagID: study.id, durations: d50)
-        let reportID = c.setup.presetID
-        check(c.recentPresets.map(\.id) == [reportID] && c.recentPresets.first?.title == "Report" && c.label == "Report",
-              "a titled session goes to Recents")
-        c.restartCycle()
-        c.startNew(title: "Report", tagID: study.id, durations: d50)
-        check(c.recentPresets.count == 1 && c.setup.presetID == reportID, "starting the same session again reuses its recent")
-        for i in 1...7 { c.restartCycle(); c.startNew(title: "Task \(i)", tagID: nil, durations: d50) }
-        check(c.recentPresets.count == Preset.maxRecents && c.recentPresets.first?.title == "Task 7"
-              && !c.recentPresets.contains { $0.id == reportID }, "Recents keeps the newest six")
-        c.restartCycle()
-        c.startNew(title: nil, tagID: work.id, durations: c.settings.durations)
-        check(c.setup == SessionSetup(title: nil, tagID: work.id, presetID: nil) && c.label == "Work" && c.recentPresets.count == 6,
-              "a plain tag session isn't remembered and shows its tag")
-        c.restartCycle()
-        check(c.startPreset(deepID) && c.state == .running && c.label == "Deep work" && c.durations.focusMinutes == 45, "start a preset")
-        c.restartCycle()
-
-        // The session menu: a preset starts when idle and switches a session in progress
-        c.choosePreset(deepID)
-        let inProgress = c.session?.id
-        check(c.state == .running && c.label == "Deep work", "choosing a preset while idle starts it")
-        let task7 = c.recentPresets[0].id
-        c.choosePreset(task7)
-        check(c.session?.id == inProgress && c.state == .running && c.setup.presetID == task7 && c.label == "Task 7",
-              "choosing one while a session runs switches it without restarting")
-        c.restartCycle()
-        c.selectPreset(deepID)
-        render(MainView(c: c, route: MainRoute()), "18-main-preset", out, size: mainSize)
-        // New Session is a sheet over the window, drawn here at its size in the starting window.
-        let sheetSize = NSSize(width: NewSessionPage.sheetWidth, height: mainSize.height - 20)
-        render(NewSessionPage(c: c, onDone: {}), "19-new-session", out, size: sheetSize)
-        c.start()
-        render(NewSessionPage(c: c, onDone: {}), "20-new-session-in-progress", out, size: sheetSize)
-        // With a session in progress the list's rows switch it; the one in use has no button.
-        render(MainView(c: c, route: MainRoute()), "32-main-presets-in-progress", out, size: mainSize)
-        c.settings.enableCommitmentMode = true
-        let held = c.setup
-        c.choosePreset(c.recentPresets[1].id)
-        check(c.setup == held, "Commitment Mode keeps the list from switching the session")
-        render(MainView(c: c, route: MainRoute()), "33-main-presets-commitment", out, size: mainSize)
-        c.settings.enableCommitmentMode = false
-        c.restartCycle()
-
-        // Switching between presets and tags
-        c.selectPreset(deepID)
-        check(c.state == .pending && c.setup == SessionSetup(title: "Deep work", tagID: work.id, presetID: deepID), "select a preset without starting it")
+        // Tags: a session is known by its tag
+        check(c.label == "Session" || c.selectedTag != nil, "label follows the tag")
         c.selectTag(study.id)
-        check(c.setup == SessionSetup(title: nil, tagID: study.id, presetID: nil) && c.durations.focusMinutes == 1 && c.label == "Study",
-              "picking a tag leaves the preset and its title")
-        c.setTitle("Reading")
+        check(c.label == "Study" && c.state == .pending, "picking a tag names the session without starting it")
+        c.start()
+        let inProgress = c.session?.id
         c.selectTag(work.id)
-        check(c.label == "Reading" && c.selectedTag == work, "a title typed by hand stays when the tag changes")
-        c.unpinPreset(deepID)
-        check(c.pinnedPresets.isEmpty && c.recentPresets.first?.id == deepID && c.recentPresets.count == Preset.maxRecents,
-              "unpinning makes it the newest recent")
-        c.pinPreset(deepID)
-        c.selectPreset(deepID)
-        var renamed = c.activePreset!; renamed.title = "Deep focus"; renamed.tagID = study.id
-        c.updatePreset(renamed)
-        check(c.label == "Deep focus" && c.selectedTag == study, "editing the preset in use updates the session")
-        c.deleteTag(study.id)
-        check(c.selectedTag == nil && c.activePreset?.tagID == nil && c.label == "Deep focus", "deleting a tag removes it from presets")
-        c.deletePreset(deepID)
-        check(c.setup == SessionSetup(title: "Deep focus", tagID: nil, presetID: nil) && c.durations.focusMinutes == 1,
-              "deleting the preset in use keeps the title and returns to the default durations")
-        c.tags.insert(study, at: 2)
-        c.selectTag(c.tags.first?.id)
+        check(c.session?.id == inProgress && c.state == .running && c.label == "Work", "changing the tag keeps the session in progress")
+        c.settings.enableCommitmentMode = true
+        c.selectTag(nil)
+        check(c.selectedTag == work, "Commitment Mode keeps the tag")
+        c.settings.enableCommitmentMode = false
+        c.selectTag(nil)
+        check(c.label == "Session", "without a tag the session is just Session")
+        c.selectTag(work.id)
+        wait(c.remaining + 0.8)
+        check(c.records.last?.phase == .focus && c.records.last?.tagID == work.id, "the session is recorded under its last tag")
+        c.restartCycle()
+
+        // Durations are global: changing them changes the session in progress
+        c.start()
+        c.setDuration(minutes: 2, for: .focus)
+        check(abs(c.session!.totalDuration - 2 * c.secondsPerMinute) < 0.01 && c.settings.durations.focusMinutes == 2,
+              "changing a duration updates the session in progress")
+        c.setDuration(minutes: 1, for: .focus)
+
+        // Reset: the toolbar's ↺, ⌘R and the shortcut
+        c.next()
+        check(c.canRestartCycle && c.position.step == 1, "something to reset")
+        c.perform(.resetCycle)
+        check(c.position.step == 0 && c.session == nil && !c.canRestartCycle, "reset goes back to session 1 and turns itself off")
+        check(c.settings.enableGlobalHotkeys && c.settings.hideWindowOnTimerStart, "global shortcuts and hide-on-start are on for new installs")
+        check(HotkeyAction.chooseTag.defaultCombo.display == "⌃⌥T", "Choose Tag has its own default shortcut")
+        c.selectTag(work.id)
+        render(MainView(c: c, route: MainRoute()), "18-main-tag", out, size: mainSize)
+        c.settings.enableGlobalHotkeys = false
+        render(MainView(c: c, route: MainRoute()), "19-main-shortcuts-off", out, size: mainSize)
+        c.settings.enableGlobalHotkeys = true
+
+        // Colours
+        c.settings.colors.session = .custom("#0E7C66")
+        check(Theme.colors.session == .custom("#0E7C66"), "the theme follows the settings")
+        check(RGB.contrast(.white, Theme.palette(.focus).fillLight) >= 4.5, "a custom session colour still takes white labels")
+        render(MainView(c: c, route: MainRoute()), "20-main-custom-colour", out, size: mainSize)
+        c.settings.colors.shortBreak = .swatch(.amber)
+        c.settings.colors.longBreak = .swatch(.blue)
+        check(Theme.palette(.shortBreak) != Theme.palette(.longBreak), "short and long breaks can differ")
+        let shortG = Theme.breakScreenGradient(for: .shortBreak), longG = Theme.breakScreenGradient(for: .longBreak)
+        check(shortG.bottom != longG.bottom, "Match Break follows the break that's on")
+        c.next()
+        c.start()
+        render(MainView(c: c, route: MainRoute()), "34-main-amber-break", out, size: mainSize)
+        render(FullscreenBreakView(c: c), "35-fullscreen-match-amber", out, size: NSSize(width: 960, height: 600))
+        c.settings.colors.breakScreen = .forest
+        render(FullscreenBreakView(c: c), "36-fullscreen-forest", out, size: NSSize(width: 960, height: 600))
+        SettingsNav.shared.path = [.colors]
+        render(SettingsView(c: c), "37-colours", out, size: NSSize(width: 480, height: 1060))
+        c.settings.colors = PhaseColors()
+        check(Theme.palette(.focus).fillLight == RGB(hex: 0x7C3AED), "Reset to Defaults brings the violet back")
+        render(SettingsView(c: c), "38-colours-default", out, size: NSSize(width: 480, height: 1060))
+        SettingsNav.shared.path = []
+        c.restartCycle()
 
         // Settings screens
         c.settings.durations.focusMinutes = 25
@@ -168,7 +147,6 @@ enum Snapshot {
         c.settings.blockedAppBundleIDs = ["com.apple.MobileSMS", "com.apple.Music"]
         c.settings.enableAppBlocking = true
         c.selectTag(nil)
-        c.setTitle(nil)
         let size = NSSize(width: 480, height: 900)
         let nav = SettingsNav.shared
         nav.path = []; render(SettingsView(c: c), "06-settings", out, size: size)
@@ -181,32 +159,6 @@ enum Snapshot {
         nav.path = [.customDurations]; render(SettingsView(c: c), "13-custom-durations", out, size: NSSize(width: 480, height: 360))
         nav.path = []
 
-        // Settings → Presets
-        let addedID = c.addPreset()
-        check(c.pinnedPresets.last?.id == addedID && c.presets.preset(addedID)?.title == "New Preset"
-              && c.presets.preset(addedID)?.durations == c.settings.durations && c.activePreset == nil,
-              "adding a preset puts one with the default durations at the end, without using it")
-        var deepWork = c.presets.preset(addedID)!
-        deepWork.title = "Deep work"; deepWork.tagID = c.tags[0].id; deepWork.durations.focusMinutes = 50
-        c.updatePreset(deepWork)
-        let tagOnlyID = c.addPreset()
-        var tagOnly = c.presets.preset(tagOnlyID)!
-        tagOnly.title = nil; tagOnly.tagID = c.tags[1].id; tagOnly.durations.focusMinutes = 45
-        c.updatePreset(tagOnly)
-        check(c.presets.preset(tagOnlyID)?.name(tags: c.tags) == c.tags[1].title, "an untitled preset is named after its tag")
-        c.movePreset(tagOnlyID, by: -1)
-        check(c.pinnedPresets.map(\.id) == [tagOnlyID, addedID], "presets can be reordered")
-        let recentCount = c.recentPresets.count
-        let pinnedRecent = c.recentPresets[0].id
-        c.pinPreset(pinnedRecent)
-        check(c.pinnedPresets.last?.id == pinnedRecent && c.recentPresets.count == recentCount - 1, "a recent can be saved as a preset")
-        c.selectPreset(addedID)
-        nav.path = []; render(SettingsView(c: c), "21-settings-preset-banner", out, size: NSSize(width: 480, height: 420))
-        nav.path = [.presets]; render(SettingsView(c: c), "22-presets", out, size: NSSize(width: 480, height: 760))
-        nav.path = [.presets, .presetEdit(addedID)]
-        render(SettingsView(c: c), "23-preset-edit", out, size: NSSize(width: 480, height: 700))
-        nav.path = [.presets, .presetEdit(c.recentPresets[0].id)]
-        render(SettingsView(c: c), "24-recent-edit", out, size: NSSize(width: 480, height: 780))
         nav.path = [.howItWorks]; render(SettingsView(c: c), "25-how-it-works", out, size: NSSize(width: 480, height: 460))
         nav.path = [.automation]; render(SettingsView(c: c), "26-automation", out, size: NSSize(width: 480, height: 600))
         // The other two tabs of the main window.
@@ -222,7 +174,7 @@ enum Snapshot {
         for d in 0..<40 where d % 4 != 3 {
             for k in 0..<(1 + (d * 7) % 4) {
                 let start = cal.date(byAdding: .day, value: -d, to: Date())!.addingTimeInterval(TimeInterval(-3600 * (k + 1)))
-                c.addRecord(SessionRecord(phase: .focus, title: ["Report", "Design review", "Reading"][k % 3], tagID: c.tags[k % 3].id,
+                c.addRecord(SessionRecord(phase: .focus, tagID: c.tags[k % 3].id,
                                           startedAt: start, endedAt: start.addingTimeInterval(1500),
                                           plannedSeconds: 1500, focusedSeconds: 1500, completed: true))
             }
@@ -230,28 +182,22 @@ enum Snapshot {
         render(StatisticsView(c: c), "14-statistics", out, size: NSSize(width: 460, height: 1000))
         render(MiniView(c: c), "15-mini", out)
         renderPills(out)
-        render(GlowView(color: Color(nsColor: Theme.accentGlowNS)).background(Color(white: 0.92)), "17-glow", out, size: NSSize(width: 900, height: 560))
+        render(GlowView(color: Color(nsColor: Theme.glowNS(for: .focus))).background(Color(white: 0.92)), "17-glow", out, size: NSSize(width: 900, height: 560))
         check(c.settings.menuBarIconStyle == .pill && c.settings.glowScreenEdgesOnCompletion, "pill timer and glow are on by default")
         check(Streaks.compute(days: c.records.filter { $0.completed && $0.phase == .focus }.map(\.endedAt)).current >= 30, "streak counts sample history")
-        check(StatsMath.csv(c.records, tags: c.tags).hasPrefix("Type,Title,Tag,Started"), "CSV export has header")
+        check(StatsMath.csv(c.records, tags: c.tags).hasPrefix("Type,Tag,Started"), "CSV export has header, without titles")
 
         // Automation
-        Automation.handle(URL(string: "opendoro://title?text=From%20URL")!)
         Automation.handle(URL(string: "opendoro://duration?minutes=45&phase=flow")!)
-        check(c.setup.title == "From URL" && c.label == "From URL" && c.durations.focusMinutes == 45, "URL scheme sets title and duration")
+        check(c.durations.focusMinutes == 45, "URL scheme sets a duration")
+        Automation.handle(URL(string: "opendoro://tag?name=study")!)
+        check(c.selectedTag?.title == "Study", "URL scheme picks a tag by name, ignoring case")
         Automation.setTag(c, "work")
         check(c.selectedTag?.title == "Work", "tag selection by title")
+        Automation.handle(URL(string: "opendoro://title?text=Ignored")!)
+        check(c.label == "Work", "the old title URL does nothing")
         check(Automation.phase("session") == .focus && Automation.phase("flow") == .focus && Automation.phase("Short_Break") == .shortBreak,
               "phase names, with flow still accepted from old scripts")
-        check(Automation.preset(c, named: " deep WORK ")?.id == addedID, "presets are found by name, ignoring case")
-        Automation.handle(URL(string: "opendoro://preset?name=Deep%20work")!)
-        check(c.setup.presetID == addedID && c.state == .running && c.label == "Deep work" && c.phase.title.lowercased() == "session",
-              "the preset URL starts a preset by name; getPhase says session")
-        let running = c.session?.id
-        check(Automation.startPreset(c, "Deep work") == nil && c.session?.id == running && c.state == .running,
-              "starting the preset that's already running leaves it running")
-        check(Automation.startPreset(c, "No such preset")?.code == -1728 && c.session?.id == running,
-              "an unknown preset name is an error and changes nothing")
         c.restartCycle()
 
         print("Snapshots in \(out.path)")
@@ -274,8 +220,9 @@ enum Snapshot {
     private static func renderPills(_ dir: URL) {
         let pills = [StatusItemController.pillImage(time: "24:59", filled: true, tint: nil),
                      StatusItemController.pillImage(time: "12:30", filled: false, tint: nil),
-                     StatusItemController.pillImage(time: "04:12", filled: true, tint: Theme.breakNS)]
-        let w: CGFloat = 220, h: CGFloat = 60
+                     StatusItemController.pillImage(time: "04:12", filled: true, tint: Theme.nsColor(for: .shortBreak)),
+                     StatusItemController.pillImage(time: "18:20", filled: true, tint: Theme.palette(for: .swatch(.teal)).fillNS)]
+        let w: CGFloat = 290, h: CGFloat = 60
         let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { r in
             for (row, (bg, fg)) in [(NSColor(white: 0.96, alpha: 1), NSColor.black), (NSColor(white: 0.15, alpha: 1), NSColor.white)].enumerated() {
                 bg.setFill(); NSRect(x: 0, y: CGFloat(1 - row) * 30, width: w, height: 30).fill()

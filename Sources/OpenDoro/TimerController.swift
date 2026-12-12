@@ -7,29 +7,28 @@ enum TimerState: String { case pending, running, paused }
 struct PersistedState: Codable {
     var position = CyclePosition()
     var session: FocusSession?
-    var setup = SessionSetup()
+    /// The tag of the current (or next) session.
+    var tagID: UUID?
 }
 
 extension PersistedState {
-    /// Before data version 3 the title and tag were saved on their own.
-    private enum LegacyKeys: String, CodingKey { case title, tagID }
+    /// Data version 3 kept the tag inside a "setup", with a title and a preset.
+    private enum LegacyKeys: String, CodingKey { case setup }
+    private struct LegacySetup: Decodable { var tagID: UUID? }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         position = (try? c.decodeIfPresent(CyclePosition.self, forKey: .position)) ?? CyclePosition()
         session = try? c.decodeIfPresent(FocusSession.self, forKey: .session)
-        if let s = try? c.decodeIfPresent(SessionSetup.self, forKey: .setup) {
-            setup = s
-        } else {
-            let old = try decoder.container(keyedBy: LegacyKeys.self)
-            setup = SessionSetup(title: try? old.decodeIfPresent(String.self, forKey: .title),
-                                 tagID: try? old.decodeIfPresent(UUID.self, forKey: .tagID))
-        }
+        // Versions 1 and 2 saved the tag here too, so only version 3 needs the setup.
+        let old = try decoder.container(keyedBy: LegacyKeys.self)
+        tagID = (try? c.decodeIfPresent(UUID.self, forKey: .tagID))
+            ?? (try? old.decodeIfPresent(LegacySetup.self, forKey: .setup))?.tagID
     }
 }
 
-/// The app's single source of truth: cycle position, current session and its setup,
-/// settings, tags, presets and history. Completion uses one timer for the session's end; a 1 s tick only
+/// The app's single source of truth: cycle position, current session and its tag,
+/// settings, tags and history. Completion uses one timer for the session's end; a 1 s tick only
 /// refreshes the UI and menu bar.
 @MainActor
 final class TimerController: ObservableObject {
@@ -37,15 +36,13 @@ final class TimerController: ObservableObject {
 
     @Published var settings: AppSettings { didSet { settingsChanged(from: oldValue) } }
     @Published var tags: [Tag] { didSet { Store.save(tags, "tags") } }
-    /// Pinned presets and recents (see Presets.swift).
-    @Published private(set) var presets: [Preset] { didSet { Store.save(presets, "presets") } }
     @Published private(set) var records: [SessionRecord] { didSet { Store.save(records, "sessions") } }
     @Published private(set) var position = CyclePosition() { didSet { saveState() } }
     /// `now` catches up whenever the session changes, so a session that has just started
     /// or resumed shows its own time (25:00), not a second more from the last tick.
     @Published private(set) var session: FocusSession? { didSet { now = Date(); saveState(); refreshEnforcement() } }
-    /// Title, tag and preset of the current (or next) session.
-    @Published private(set) var setup = SessionSetup() { didSet { saveState() } }
+    /// The tag of the current (or next) session. Sessions are known by their tag.
+    @Published private(set) var tagID: UUID? = nil { didSet { saveState() } }
     @Published private(set) var now = Date()
     @Published var lastError: String?
 
@@ -57,6 +54,7 @@ final class TimerController: ObservableObject {
     var onBreakStarted: (() -> Void)?
     var onBreakEnded: (() -> Void)?
     var onAppearanceChanged: (() -> Void)?
+    var onColorsChanged: (() -> Void)?
 
     private var completionTimer: Timer?
     private var tick: Timer?
@@ -73,30 +71,17 @@ final class TimerController: ObservableObject {
         var loadedSettings = saved ?? AppSettings()
         loadedSettings.schemaVersion = upgrading && !backedUp ? version : AppSettings.currentSchemaVersion
         settings = loadedSettings
+        Theme.colors = loadedSettings.colors
         tags = Store.load("tags", as: [Tag].self) ?? Tag.defaults
-        var loadedPresets = Store.load("presets", as: [Preset].self) ?? []
-        var loadedRecords = Store.load("sessions", as: [SessionRecord].self) ?? []
-        var state = Store.load("state", as: PersistedState.self)
-        if upgrading {
-            let legacyTags = Store.load("tags", as: [Migration.LegacyTag].self) ?? []
-            loadedPresets = Migration.presets(from: legacyTags, existing: loadedPresets, now: Date())
-            loadedRecords = Migration.records(loadedRecords)
-            if let s = state { state?.setup = Migration.setup(s.setup, legacyTags: legacyTags) }
-        }
-        presets = loadedPresets
-        records = loadedRecords
-        if let s = state { position = s.position; session = s.session; setup = s.setup }
+        // Old fields (titles, presets) are dropped as the data loads; see Migration.
+        records = Store.load("sessions", as: [SessionRecord].self) ?? []
+        if let s = Store.load("state", as: PersistedState.self) { position = s.position; session = s.session; tagID = s.tagID }
         // The default tags get new ids at every launch until they're saved, which would
-        // cut sessions and presets off from their tag.
+        // cut sessions off from their tag.
         if !Store.exists("tags") { Store.save(tags, "tags") }
         // A new install records its data version straight away.
         if backedUp || (saved == nil && !upgrading) { Store.save(settings, "settings") }
-        if backedUp {
-            Store.save(tags, "tags")
-            Store.save(presets, "presets")
-            Store.save(records, "sessions")
-            saveState()
-        }
+        if backedUp { Migration.rewrite(tags: tags, records: records, state: persisted) }
         appBlocker.onBlocked = { [weak self] name in
             guard let self else { return }
             Toast.show(.init(title: "🔒 \(name) is blocked", message: "Blocked apps are unavailable during a session.",
@@ -118,21 +103,19 @@ final class TimerController: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reconcile() }
         }
+        // "macOS Accent" follows System Settings: redraw when the accent colour changes.
+        NotificationCenter.default.addObserver(forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.objectWillChange.send() }
+        }
         reconcile()
         refreshEnforcement()
     }
 
     // MARK: Derived
 
-    /// The active preset's durations, else the defaults.
-    var durations: DurationConfig { activePreset?.durations ?? settings.durations }
-    var selectedTagID: UUID? { setup.tagID }
-    var selectedTag: Tag? { tags.first { $0.id == setup.tagID } }
-    /// The preset or recent in use, if any.
-    var activePreset: Preset? { presets.preset(setup.presetID) }
-    var presetActive: Bool { activePreset != nil }
-    var pinnedPresets: [Preset] { presets.pinned }
-    var recentPresets: [Preset] { presets.recents }
+    var durations: DurationConfig { settings.durations }
+    var selectedTagID: UUID? { tagID }
+    var selectedTag: Tag? { tags.first { $0.id == tagID } }
     var phase: Phase { session?.phase ?? position.phase(cycle: durations.cycle) }
     var state: TimerState {
         guard let s = session else { return .pending }
@@ -146,10 +129,10 @@ final class TimerController: ObservableObject {
     var cycleLength: Int { max(1, durations.cycle) }
     /// 1-based session number in the cycle.
     var cycleProgress: Int { min(cycleLength, position.focusIndex + 1) }
-    /// What the timer is for: the title, else the tag's name, else "Session". A break shows its own name.
+    /// What the timer is for: the tag's name, else "Session". A break shows its own name.
     var label: String {
         if phase.isBreak { return phase.title }
-        return setup.cleanTitle ?? selectedTag?.title ?? Phase.focus.title
+        return selectedTag?.title ?? Phase.focus.title
     }
     var willCompleteAt: Date? { state == .running ? session?.effectiveEndAt : nil }
 
@@ -222,108 +205,21 @@ final class TimerController: ObservableObject {
         position = CyclePosition()
     }
 
-    /// Changes the durations in use: the active preset's, else the defaults.
+    /// Changes the durations, and the session in progress with them.
     func editDurations(_ change: (inout DurationConfig) -> Void) {
-        if let i = presets.firstIndex(where: { $0.id == setup.presetID }) {
-            change(&presets[i].durations)
-        } else {
-            change(&settings.durations)
-        }
+        change(&settings.durations)
         keepPositionInCycle()
-        applyDurationToCurrent()
     }
 
     func setDuration(minutes: Int, for p: Phase) { editDurations { $0.set(minutes, for: p) } }
 
     func setCycle(_ n: Int) { editDurations { $0.cycle = min(10, max(1, n)) } }
 
-    // MARK: Setup: title, tag and preset
-
-    /// Sets the title of the current session. A preset in use keeps its own title.
-    func setTitle(_ t: String?) {
-        setup.title = (t ?? "").isEmpty ? nil : t
-    }
-
-    /// Uses just a tag, with the default durations. A title set by hand stays; a preset's
-    /// title leaves with the preset.
+    /// Sets the tag of the current (or next) session. A session in progress keeps its time
+    /// and is recorded under the new tag.
     func selectTag(_ id: UUID?) {
         guard !isLocked else { return }
-        setup = SessionSetup(title: setup.presetID == nil ? setup.title : nil, tagID: id, presetID: nil)
-        keepPositionInCycle()
-        applyDurationToCurrent()
-    }
-
-    /// Switches to a preset or recent without starting it. The cycle position stays
-    /// unless the preset's cycle is shorter.
-    func selectPreset(_ id: UUID) {
-        guard !isLocked, let p = presets.preset(id) else { return }
-        setup = SessionSetup(title: p.title, tagID: p.tagID, presetID: p.id)
-        keepPositionInCycle()
-        applyDurationToCurrent()
-    }
-
-    /// From the session menu: starts a preset or recent when the timer is idle, or
-    /// switches the session in progress to it (nothing is lost either way).
-    func choosePreset(_ id: UUID) {
-        if session == nil { startPreset(id) } else { selectPreset(id) }
-    }
-
-    /// Starts a preset or recent at the beginning of its cycle. A session in progress
-    /// ends first and is recorded as incomplete.
-    @discardableResult
-    func startPreset(_ id: UUID) -> Bool {
-        guard !isLocked, let p = presets.preset(id) else { return false }
-        endForNewStart()
-        presets.touch(id, now: Date())
-        begin(SessionSetup(title: p.title, tagID: p.tagID, presetID: p.id))
-        return true
-    }
-
-    /// Starts a new session, like a new timer in Clock. With a title or custom durations
-    /// it's remembered in Recents; `saveAsPreset` keeps it as a preset. A session in
-    /// progress ends first and is recorded as incomplete.
-    @discardableResult
-    func startNew(title: String?, tagID: UUID?, durations: DurationConfig, saveAsPreset: Bool = false) -> Bool {
-        guard !isLocked else { return false }
-        endForNewStart()
-        let t = normalizedTitle(title)
-        var presetID: UUID?
-        if saveAsPreset || t != nil || durations != settings.durations {
-            presetID = presets.remember(title: t, tagID: tagID, durations: durations, pin: saveAsPreset, now: Date())
-        }
-        begin(SessionSetup(title: t, tagID: tagID, presetID: presetID))
-        return true
-    }
-
-    /// Adds a preset with the default durations at the end of the list (Settings → Presets).
-    @discardableResult
-    func addPreset() -> UUID {
-        presets.addPinned(title: "New Preset", tagID: nil, durations: settings.durations, now: Date())
-    }
-
-    func pinPreset(_ id: UUID) { presets.setPinned(id, true, now: Date(), keeping: setup.presetID) }
-    func unpinPreset(_ id: UUID) { presets.setPinned(id, false, now: Date(), keeping: setup.presetID) }
-    func movePreset(_ id: UUID, by delta: Int) { presets.movePinned(id, by: delta) }
-
-    /// Saves changes to a preset. If it's in use, its title, tag and durations apply now.
-    func updatePreset(_ p: Preset) {
-        guard let i = presets.firstIndex(where: { $0.id == p.id }) else { return }
-        presets[i] = p
-        guard setup.presetID == p.id else { return }
-        setup.title = p.title
-        setup.tagID = p.tagID
-        keepPositionInCycle()
-        applyDurationToCurrent()
-    }
-
-    /// Deletes a preset. If it's in use, the session keeps its title and tag and goes
-    /// back to the default durations.
-    func deletePreset(_ id: UUID) {
-        presets.removeAll { $0.id == id }
-        guard setup.presetID == id else { return }
-        setup.presetID = nil
-        keepPositionInCycle()
-        applyDurationToCurrent()
+        tagID = id
     }
 
     func perform(_ a: HotkeyAction) {
@@ -332,6 +228,7 @@ final class TimerController: ObservableObject {
         case .skip: skip()
         case .resetCycle: restartCycle()
         case .toggleWindow: WindowManager.shared.toggleMainWindow()
+        case .chooseTag: WindowManager.shared.statusItem?.showTagMenu()
         }
     }
 
@@ -344,8 +241,7 @@ final class TimerController: ObservableObject {
 
     func deleteTag(_ id: UUID) {
         tags.removeAll { $0.id == id }
-        if setup.tagID == id { setup.tagID = nil }
-        presets = presets.map { var p = $0; if p.tagID == id { p.tagID = nil }; return p }
+        if tagID == id { tagID = nil }
         records = records.map { var r = $0; if r.tagID == id { r.tagID = nil }; return r }
     }
 
@@ -356,19 +252,6 @@ final class TimerController: ObservableObject {
     /// Back to the first session if the cycle got shorter than the current position.
     private func keepPositionInCycle() {
         if position.step >= CyclePosition.steps(cycle: cycleLength) { position = CyclePosition() }
-    }
-
-    /// Before starting something new: records a session in progress as incomplete.
-    private func endForNewStart() {
-        endSession(completed: false)
-        onBreakEnded?()
-    }
-
-    /// Switches to `new` and starts the first session of its cycle.
-    private func begin(_ new: SessionSetup) {
-        setup = new
-        position = CyclePosition()
-        start()
     }
 
     private func applyDurationToCurrent() {
@@ -387,7 +270,7 @@ final class TimerController: ObservableObject {
         let focused = completed ? s.totalDuration : s.elapsed(at: end)
         session = nil
         guard focused >= 1 || completed else { return }
-        let rec = SessionRecord(phase: s.phase, title: s.phase == .focus ? setup.cleanTitle : nil, tagID: setup.tagID,
+        let rec = SessionRecord(phase: s.phase, tagID: tagID,
                                 startedAt: s.startedAt, endedAt: completed ? min(end, s.effectiveEndAt) : end,
                                 plannedSeconds: s.totalDuration, focusedSeconds: focused,
                                 completed: completed, interruptions: s.interruptions)
@@ -404,19 +287,20 @@ final class TimerController: ObservableObject {
         let nextPhase = phase
         if finished == .focus {
             notify(title: "Session completed.", body: settings.showMotivationalQuotes ? Quotes.random() : "Take a break.",
-                   sound: settings.sessionCompleteSound, next: nextPhase)
+                   sound: settings.sessionCompleteSound, finished: finished, next: nextPhase)
             if durations.startBreakAutomatically { start() }
         } else {
             onBreakEnded?()
-            notify(title: "Break completed.", body: "Let's focus.", sound: settings.breakCompleteSound, next: nextPhase)
+            notify(title: "Break completed.", body: "Let's focus.", sound: settings.breakCompleteSound, finished: finished, next: nextPhase)
             if durations.startSessionsAutomatically { start() }
         }
     }
 
-    private func notify(title: String, body: String, sound: String, next: Phase) {
+    private func notify(title: String, body: String, sound: String, finished: Phase, next: Phase) {
         Sounds.play(sound, volume: settings.notificationsVolume)
         if settings.glowScreenEdgesOnCompletion {
-            ScreenGlow.flash(color: next.isBreak ? Theme.accentGlowNS : Theme.breakGlowNS)
+            // The colour of what just ended.
+            ScreenGlow.flash(color: Theme.glowNS(for: finished))
         }
         guard settings.allowNotifications else { return }
         var actions: [Toast.Action] = []
@@ -460,6 +344,10 @@ final class TimerController: ObservableObject {
 
     private func settingsChanged(from old: AppSettings) {
         Store.save(settings, "settings")
+        if old.colors != settings.colors {
+            Theme.colors = settings.colors
+            onColorsChanged?()
+        }
         if old.enableGlobalHotkeys != settings.enableGlobalHotkeys || old.hotkeys != settings.hotkeys {
             Hotkeys.shared.apply(enabled: settings.enableGlobalHotkeys, combos: settings.hotkeys)
         }
@@ -467,13 +355,13 @@ final class TimerController: ObservableObject {
             lastError = "Launch at Login: \(err)"
         }
         if old.appearance != settings.appearance || old.keepWindowOnTop != settings.keepWindowOnTop { onAppearanceChanged?() }
-        if old.durations != settings.durations, !presetActive { applyDurationToCurrent() }
+        if old.durations != settings.durations { applyDurationToCurrent() }
         refreshEnforcement()
     }
 
-    private func saveState() {
-        Store.save(PersistedState(position: position, session: session, setup: setup), "state")
-    }
+    private var persisted: PersistedState { PersistedState(position: position, session: session, tagID: tagID) }
+
+    private func saveState() { Store.save(persisted, "state") }
 
     /// Launch behaviours from Flow's "Launch" settings.
     func applyLaunchSettings() {

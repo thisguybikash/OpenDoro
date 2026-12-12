@@ -23,10 +23,6 @@ class ODCommand: NSScriptCommand {
 @objc(ODGetTimerStatusCommand) final class ODGetTimerStatusCommand: ODCommand {
     override func run(_ c: TimerController) -> Any? { Automation.status(c) }
 }
-@objc(ODSetTitleCommand) final class ODSetTitleCommand: ODCommand {
-    override func run(_ c: TimerController) -> Any? { c.setTitle(directParameter as? String); return nil }
-}
-@objc(ODGetTitleCommand) final class ODGetTitleCommand: ODCommand { override func run(_ c: TimerController) -> Any? { c.label } }
 @objc(ODSetDurationCommand) final class ODSetDurationCommand: ODCommand {
     override func run(_ c: TimerController) -> Any? {
         let minutes = (directParameter as? NSNumber)?.intValue ?? c.durations.minutes(for: c.phase)
@@ -43,19 +39,6 @@ class ODCommand: NSScriptCommand {
 }
 @objc(ODGetTagCommand) final class ODGetTagCommand: ODCommand { override func run(_ c: TimerController) -> Any? { c.selectedTag?.title ?? "" } }
 @objc(ODGetAllTagsCommand) final class ODGetAllTagsCommand: ODCommand { override func run(_ c: TimerController) -> Any? { c.tags.map(\.title) } }
-@objc(ODStartPresetCommand) final class ODStartPresetCommand: ODCommand {
-    override func run(_ c: TimerController) -> Any? {
-        if let e = Automation.startPreset(c, directParameter as? String) {
-            scriptErrorNumber = e.code
-            scriptErrorString = e.message
-        }
-        return nil
-    }
-}
-@objc(ODGetAllPresetsCommand) final class ODGetAllPresetsCommand: ODCommand {
-    override func run(_ c: TimerController) -> Any? { c.pinnedPresets.map { $0.name(tags: c.tags) } }
-}
-
 @MainActor
 enum Automation {
     static func phase(_ s: String) -> Phase? {
@@ -71,37 +54,12 @@ enum Automation {
         "\(c.phase.title) · \(c.state.rawValue) · \(formatTime(c.remaining)) · \(c.cycleProgress)/\(c.cycleLength)"
     }
 
-    /// A preset, then a recent, whose name (as the session menu shows it) matches, ignoring case.
-    static func preset(_ c: TimerController, named name: String?) -> Preset? {
-        let n = (name ?? "").trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return nil }
-        let matches = { (p: Preset) in p.name(tags: c.tags).caseInsensitiveCompare(n) == .orderedSame }
-        return c.pinnedPresets.first(where: matches) ?? c.recentPresets.first(where: matches)
-    }
-
-    /// Starts a preset by name. If the timer already uses it, it just runs. Otherwise a session
-    /// in progress ends first (recorded as incomplete), as with New Session. Returns an
-    /// AppleScript error number and message when it can't.
-    static func startPreset(_ c: TimerController, _ name: String?) -> (code: Int, message: String)? {
-        guard let p = preset(c, named: name) else {
-            return (-1728, "There's no preset named “\(name ?? "")”.")   // errAENoSuchObject
-        }
-        if c.setup.presetID == p.id {
-            if c.state != .running { c.start() }
-            return nil
-        }
-        guard c.startPreset(p.id) else {
-            return (-10000, "Commitment Mode is on, so the session in progress can't be replaced.")   // errAEEventFailed
-        }
-        return nil
-    }
-
     static func setTag(_ c: TimerController, _ title: String?) {
         let t = (title ?? "").trimmingCharacters(in: .whitespaces)
         c.selectTag(t.isEmpty ? nil : c.tags.first { $0.title.caseInsensitiveCompare(t) == .orderedSame }?.id)
     }
 
-    /// opendoro://start|stop|toggle|skip|previous|reset|show|hide|title?text=…|tag?name=…|preset?name=…|duration?minutes=…&phase=…
+    /// opendoro://start|stop|toggle|skip|previous|next|reset|show|hide|mini|statistics|settings|tag?name=…|duration?minutes=…&phase=…
     static func handle(_ url: URL) {
         guard url.scheme == "opendoro" else { return }
         let c = TimerController.shared
@@ -120,9 +78,7 @@ enum Automation {
         case "mini": WindowManager.shared.showMiniWindow()
         case "statistics": WindowManager.shared.showStatistics()
         case "settings": WindowManager.shared.showSettings()
-        case "title": c.setTitle(q["text"])
         case "tag": setTag(c, q["name"])
-        case "preset": _ = startPreset(c, q["name"])
         case "duration":
             if let m = Int(q["minutes"] ?? "") { c.setDuration(minutes: m, for: q["phase"].flatMap(phase) ?? c.phase) }
         default: break

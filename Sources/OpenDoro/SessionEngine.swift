@@ -193,7 +193,8 @@ enum EngineSelfTest {
         Store.directory = realDir
         try? FileManager.default.removeItem(at: tmp)
 
-        checkPresetsAndMigration(check, t0: t0)
+        checkMigration(check, t0: t0)
+        checkColors(check)
         return ok
     }
 }
