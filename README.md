@@ -7,12 +7,16 @@ just a tag and your durations: there's nothing else to set up.
 It has no account, no subscription, no telemetry and no network calls. All data stays in
 `~/Library/Application Support/OpenDoro/`.
 
-| Timer | Statistics | Settings |
-|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/timer-dark.png"><img src="docs/screenshots/timer.png" alt="Timer"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png"><img src="docs/screenshots/statistics.png" alt="Statistics"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings.png" alt="Settings"></picture> |
+| Timer | Break |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/timer-dark.png"><img src="docs/screenshots/timer.png" alt="The timer: the tag, the time, the cycle and a Play/Pause button"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/break-dark.png"><img src="docs/screenshots/break.png" alt="During a break the window turns the break's colour"></picture> |
 
-Menu-bar pill (running, stopped, break):<br>
-<img src="docs/screenshots/menubar-pill.png" width="220" alt="Menu-bar pill: running, stopped and on a break, on light and dark menu bars">
+| Statistics | Settings |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png"><img src="docs/screenshots/statistics.png" alt="Statistics: sessions by day, week, month and year, and the streak calendar"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings.png" alt="Settings"></picture> |
+
+The menu bar icon, by default (running, before Start, on a break):<br>
+<img src="docs/screenshots/menubar-pill.png" width="220" alt="The menu bar icon: the time on a soft capsule, dimmer before Start, and filled with the break's colour during a break, on light and dark menu bars">
 
 ## Install
 
@@ -41,6 +45,7 @@ Checks:
 swift run OpenDoro --self-test               # timer math, cycle order, streak rules, URL matching
 swift run OpenDoro --snapshot /tmp/od-snaps  # drives a real cycle and renders every screen
 swift run OpenDoro --data-dir /tmp/od-data --ui-check /tmp/od-ui   # opens the real window and clicks through it
+swift run OpenDoro --data-dir /tmp/od-empty --readme-shots docs/screenshots   # the README's screenshots, with sample data
 ```
 
 ## Releasing
@@ -59,20 +64,20 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
 ## Features
 
 - **Timer:**
-  - Session, short break and long break in a cycle (1–10 sessions), with cycle dots and previous/next.
-  - Stop keeps the remaining time; skip and restart cycle.
+  - Session, short break and long break in a cycle (1–10 sessions), with cycle dots; ← and → step through it.
+  - Pause keeps the remaining time; skip, and reset the cycle.
   - Change the duration by clicking the time; custom durations from 1 to 90 minutes.
   - Auto-start breaks and sessions.
 - **Keyboard first:** global shortcuts (on by default) start and stop the timer, skip, reset the cycle,
-  choose a tag from the menu bar icon and show the window, from any app. The timer shows yours as a reminder.
+  choose a tag from the menu bar icon and show the window, from any app. The buttons' tooltips name yours.
 - **Sessions are tags:** the tag is how a session appears on the timer, in the menu bar, in Statistics,
   in exports and in Calendar. Change it any time; a running session keeps its time.
 - **Reset Cycle (↺ or ⌘R)** goes back to the first session.
-- **Commitment Mode:** you can't stop, skip or restart a running session.
+- **Commitment Mode:** you can't pause, skip or reset a running session.
 - **Tags:** add, edit, reorder and delete tags with colours.
 - **Colours:** choose the colour of sessions, short breaks and long breaks (swatches, the macOS accent
-  colour, or any colour), and the full-screen break's background (matching the break, or one of five
-  palettes). Colours are adjusted where needed to stay readable (WCAG AA) in light and dark mode.
+  colour, or any colour), and the full-screen break's palette (matching the break, or one of five) and
+  background (waves, gradient or solid). Colours are adjusted where needed to stay readable (WCAG AA) in light and dark mode.
 - **App & Web Blocker:**
   - Apps are hidden while a session runs.
   - Websites are blocked in Safari, Chrome, Edge, Brave, Vivaldi, Opera, Sidekick and Arc.
@@ -83,14 +88,14 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - Streaks and a streak calendar.
   - All sessions: details, interruptions, edit, delete, add, and show incomplete sessions.
   - Export as CSV or text; reset.
-- **Screen edge glow:** the edges of every screen glow briefly when a session or break ends.
+- **Screen edge glow:** the edges of every screen glow briefly when a session or break ends, in the colour of what comes next.
 - **Notifications:** session and break sounds, volume, motivational quotes, and a ticking metronome.
 - **Window:**
   - One small window that opens under the menu bar icon, like a menu, and fits its page. Drag it anywhere and it opens there next time.
   - The timer in large digits with a Play/Pause button, laid out like Flow's, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
   - Keep on top (on by default: it stays over other apps until you close it), and hide the window when the timer starts (on by default).
   - A full-screen break with a waves, gradient or solid background.
-- **Menu bar:** by default just the time on a soft capsule, filled with the break's colour during a break; or a progress ring with the time, the ring alone (Circular), the time alone (Classic), the time in a rounded rectangle (Solid) and a progress bar; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
+- **Menu bar:** by default just the time on a soft capsule, filled with the break's colour during a break; or a progress ring with the time (Ring and Time), the ring alone (Circular), the time alone (Classic), the time in a rounded rectangle (Solid) or a progress bar; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
 - **Launch:** at login, show the window, reset the cycle, start the timer.
 - **Calendar sync:** completed sessions are added to a calendar you choose.
 - **Shortcuts:**

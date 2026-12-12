@@ -304,28 +304,32 @@ enum Snapshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("16b-menubar-styles.png"))
     }
 
-    /// Menu-bar pills on light and dark bars: running, stopped, break.
+    /// The README's menu bar picture, at 2×: the Default icon running, before Start and on a
+    /// break, on a light and a dark menu bar.
     private static func renderPills(_ dir: URL) {
-        let pills = [StatusItemController.pillImage(time: "24:59", filled: true, tint: nil),
-                     StatusItemController.pillImage(time: "12:30", filled: false, tint: nil),
-                     StatusItemController.pillImage(time: "04:12", filled: true, tint: Theme.nsColor(for: .shortBreak)),
-                     StatusItemController.pillImage(time: "18:20", filled: true, tint: Theme.palette(for: .swatch(.teal)).fillNS)]
-        let w: CGFloat = 290, h: CGFloat = 60
-        let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { r in
-            for (row, (bg, fg)) in [(NSColor(white: 0.96, alpha: 1), NSColor.black), (NSColor(white: 0.15, alpha: 1), NSColor.white)].enumerated() {
-                bg.setFill(); NSRect(x: 0, y: CGFloat(1 - row) * 30, width: w, height: 30).fill()
-                var x: CGFloat = 10
-                for p in pills {
-                    let shown = p.isTemplate ? p.tinted(fg) : p
-                    shown.draw(in: NSRect(x: x, y: CGFloat(1 - row) * 30 + 6.5, width: p.size.width, height: p.size.height))
-                    x += p.size.width + 10
+        let w: CGFloat = 220, row: CGFloat = 30
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * 2), pixelsHigh: Int(row * 4), bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: w, height: row * 2)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        for (i, (bg, fg, name)) in [(NSColor(white: 0.93, alpha: 1), NSColor.black, NSAppearance.Name.aqua),
+                                    (NSColor(white: 0.16, alpha: 1), NSColor.white, .darkAqua)].enumerated() {
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                let y = CGFloat(1 - i) * row
+                bg.setFill(); NSRect(x: 0, y: y, width: w, height: row).fill()
+                var x: CGFloat = 12
+                for im in [MenuBarArt.pill(time: "18:03", active: true, tint: nil),
+                           MenuBarArt.pill(time: "25:00", active: false, tint: nil),
+                           MenuBarArt.pill(time: "04:12", active: true, tint: Theme.nsColor(for: .shortBreak))] {
+                    let shown = im.isTemplate ? im.tinted(fg) : im
+                    shown.draw(in: NSRect(x: x, y: y + (row - im.size.height) / 2, width: im.size.width, height: im.size.height))
+                    x += im.size.width + 22
                 }
             }
-            return true
         }
-        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
-            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("16-menubar-pills.png"))
-        }
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("16-menubar-pills.png"))
     }
 
     private static func renderView(_ view: NSView, _ name: String, _ dir: URL) {

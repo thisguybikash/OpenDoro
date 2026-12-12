@@ -8,7 +8,7 @@ OpenDoro is in beta. Beta versions are numbered like `2.1.0-beta.1` and publishe
 The third beta of 2.1: lighter, keyboard-first and at home in the menu bar. Titles, presets, recents
 and New Session are gone: a session is a tag and your durations. Start it with a shortcut and get
 back to work. The window is now a small one that opens under the menu bar icon, turns the break's
-colour during a break, and shows the time in big, bold digits. You can choose your own colours.
+colour during a break, and shows the time in large, calm digits. You can choose your own colours.
 
 ### A new window
 - **Small, and sized to its page:** 380 points wide, as tall as the page needs up to 600 points,
@@ -32,7 +32,7 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
 - **During a break the timer fills with the break's colour,** with white text and light glass.
   Statistics and Settings keep the window's own colours.
 - **Keys:** ⌘1 the timer, ⌘2 Statistics, ⌘, Settings, ⌘R reset, ⌘W close, Esc back or close. On
-  the timer: Space starts and stops, T opens the tag menu, ← and → step through the cycle.
+  the timer: Space starts and pauses, T opens the tag menu, ← and → step through the cycle.
 
 ### Settings, in Flow's layout
 - **Sessions:** Session Duration, Break Duration (both breaks in one pill, "5, 30 min", with
@@ -77,10 +77,13 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
   - **Menu bar icon colour:** Off, During Breaks (as before) or Always, in the phase's colour.
   - Reset to Defaults. The defaults are the beta 2 look: violet sessions, orchid breaks.
 - The menu bar icon's menu shows each item's global shortcut, a Tag submenu and Reset Cycle.
-- With global shortcuts off, a link under Start/Stop turns them on.
+- With global shortcuts off, a link under Play/Pause turns them on.
 - `--ui-check <folder>` (for development): opens the real window and works it with mouse clicks and
   keys, checking pages, sizes, closing and reopening, the break colour and Keep Window on Top, and
-  saves pictures of the window. Use it with `--data-dir` and a copy of your data.
+  saves pictures of the window and the menu bar icon. Use it with `--data-dir` and a copy of your data.
+- `--readme-shots <folder>` (for development): the README's screenshots, taken from the real window
+  in light and dark with sample tags and history. Use it with an empty `--data-dir`.
+- New README screenshots of the timer, a break, Statistics, Settings and the menu bar icon.
 
 ### Changed
 - **The menu bar icon is redrawn.** **Default** (it was called Pill) is now Flow's design: the time
@@ -94,7 +97,7 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
   rectangle. The ⏸ character before a paused time is gone; the bars show it.
 - **Icons are SF Symbols** again, everywhere: the window, Settings, menus and the menu bar, at the
   regular weight and the system's sizes. They're drawn by macOS, so they match the system and every
-  text size. Hugeicons and its generator script are gone.
+  text size. The stroke icons of earlier betas and their generator script are gone.
 - **Global shortcuts are on** for new installs, and so is Hide Window When Timer Starts. An upgrade
   keeps your settings.
 - Changing a duration always changes the session in progress (there are no presets to keep it).
@@ -107,6 +110,17 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
 - The timer goes back to your default durations; a session in progress keeps its length.
 - Keep Window on Top is turned on once (see above). Turn it off in Settings → General → Appearance.
 
+### Fixed
+- **The full-screen break's buttons and the notice's buttons work on the first click.** A break
+  usually starts while you're working in another app, and macOS doesn't always bring OpenDoro
+  forward for it, so a click there only brought OpenDoro forward and the button never saw it. The
+  notice also opened under the full-screen break, hidden; it now sits above it.
+- **No more break-coloured flash after a break.** The screen edges glowed in the colour of what had
+  just ended, so the break's colour flashed once the break was over and a session had begun. They
+  now glow in the colour of what comes next: the break's as a break begins, the session's as it
+  ends. A session or break that ran out while the Mac slept or OpenDoro wasn't running now ends
+  quietly, without a glow or sound when you come back; the notice still shows.
+
 ## 2.1.0-beta.2 (11 December 2026)
 
 The second beta of 2.1: a new look. Liquid Glass on macOS 26, a violet palette, new icons and a new app icon.
@@ -118,11 +132,10 @@ The second beta of 2.1: a new look. Liquid Glass on macOS 26, a violet palette, 
   drawn in code (`Resources/AppIcon/make-icon.swift`), so it can be redrawn at any size.
 
 ### Changed
-- **New icons from Hugeicons** (stroke-rounded) replace the SF Symbols throughout the app and in the menu bar.
+- **New stroke icons** replace the SF Symbols throughout the app and in the menu bar.
   - Settings icons no longer sit on coloured tiles: each is a plain grey icon, the same grey whether
     its setting is on or off. So are the streak flame, the tag filter and the preset banner's icon.
   - The menu bar hourglass draws a little heavier while the timer runs.
-  - Only the icons the app uses are copied in, by `Resources/Icons/make-icons.py`.
 - **Violet instead of green,** taken from the icon: the timer ring, buttons, switches, sliders,
   the cycle dots, the chart, the streak calendar, the menu bar pill during a break, the screen glow,
   the full-screen break and the blocked-site page.

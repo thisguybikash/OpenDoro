@@ -22,6 +22,59 @@ enum UICheck {
         }
     }
 
+    /// `--readme-shots <folder>`: the README's screenshots, from the real window, in light and dark.
+    /// Run it with `--data-dir` pointing at a new, empty folder: it fills it with sample tags and
+    /// history, so none of your own appear.
+    static func readmeShots(dir: String) {
+        self.dir = URL(fileURLWithPath: dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: self.dir, withIntermediateDirectories: true)
+        Task { @MainActor in
+            guard c.records.isEmpty else {
+                print("Use an empty --data-dir: this one has history in it."); exit(1)
+            }
+            c.settings.keepWindowOnTop = true
+            c.settings.hideWindowOnTimerStart = false
+            c.settings.glowScreenEdgesOnCompletion = false
+            c.settings.enableWebBlocking = false
+            c.settings.enableAppBlocking = false
+            // A few weeks of sessions across the sample tags, as in the snapshots.
+            let cal = Calendar.current
+            for d in 0..<40 where d % 4 != 3 {
+                for k in 0..<(1 + (d * 7) % 4) {
+                    let start = cal.date(byAdding: .day, value: -d, to: Date())!.addingTimeInterval(TimeInterval(-3600 * (k + 1)))
+                    c.addRecord(SessionRecord(phase: .focus, tagID: c.tags[k % c.tags.count].id, startedAt: start,
+                                              endedAt: start.addingTimeInterval(1500), plannedSeconds: 1500, focusedSeconds: 1500, completed: true))
+                }
+            }
+            c.selectTag(c.tags.first { $0.title == "Work" }?.id)
+            wm.showMainWindowAtLaunch()
+            await wait(1.5)
+            for (appearance, suffix) in [(AppearanceMode.light, ""), (.dark, "-dark")] {
+                c.settings.appearance = appearance
+                c.restartCycle()
+                c.next(); c.next()            // the second session of the cycle: one dot done
+                c.start()
+                c.fastForward(6 * 60 + 57)   // 18:03 left
+                MainRoute.shared.go(.timer)
+                await wait(1.2)
+                shot("timer\(suffix)")
+                MainRoute.shared.go(.statistics)
+                await wait(1.0)
+                shot("statistics\(suffix)")
+                MainRoute.shared.go(.settings)
+                await wait(1.0)
+                shot("settings\(suffix)")
+                c.skip()                      // a break, in its colour
+                MainRoute.shared.go(.timer)
+                await wait(1.2)
+                shot("break\(suffix)")
+            }
+            c.restartCycle()
+            print("README screenshots in \(self.dir.path)")
+            exit(0)
+        }
+    }
+
     private static func check(_ cond: Bool, _ what: String) {
         print(cond ? "ok   \(what)" : "FAIL \(what)")
         if !cond { ok = false }
@@ -215,6 +268,35 @@ enum UICheck {
         shotMenuBar("menubar-default-paused")
         c.settings.menuBarIconStyle = style
         c.restartCycle()
+        await checkFirstClicks()
+    }
+
+    /// A break and its notice usually come up while you're working in another app, so OpenDoro
+    /// isn't in front. Their buttons must then work on the first click, not just bring OpenDoro
+    /// forward. (A synthesized click can't stand in for that, so this checks the views take it.)
+    private static func checkFirstClicks() async {
+        func takesFirstClick(_ win: NSWindow?, at p: NSPoint) -> Bool {
+            guard let win, let root = win.contentView?.superview ?? win.contentView,
+                  let hit = root.hitTest(p) else { return false }
+            return hit.acceptsFirstMouse(for: nil)
+        }
+        wm.showFullscreenBreak()
+        await wait(0.8)
+        if let b = wm.fullscreen.first {
+            check(takesFirstClick(b, at: NSPoint(x: b.frame.width / 2, y: b.frame.height / 2 - 120)),
+                  "the full-screen break's buttons work on the first click while another app is in front")
+        } else { check(false, "the full-screen break opens") }
+        wm.closeFullscreenBreak()
+        await wait(0.5)
+        Toast.show(.init(title: "Break completed.", message: "Let's focus.", accent: .success,
+                         actions: [.init(title: "Start") {}]), sound: nil)
+        await wait(0.6)
+        if let t = Toast.panel {
+            check(t.canBecomeKey && takesFirstClick(t, at: NSPoint(x: t.frame.width - 40, y: 26)),
+                  "the notice's buttons work on the first click while another app is in front")
+        } else { check(false, "the notice opens") }
+        Toast.dismiss()
+        await wait(0.3)
     }
 
     /// The menu bar icon's button, drawn as it is in the menu bar. (macOS 26 draws status items
