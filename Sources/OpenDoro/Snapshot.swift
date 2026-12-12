@@ -184,6 +184,7 @@ enum Snapshot {
         render(StatisticsView(c: c), "14-statistics", out, size: NSSize(width: 380, height: 1000))
         renderPills(out)
         renderMenuBarStyles(out)
+        renderDefaultPill(out)
         render(GlowView(color: Color(nsColor: Theme.glowNS(for: .focus))).background(Color(white: 0.92)), "17-glow", out, size: NSSize(width: 900, height: 560))
         check(c.settings.menuBarIconStyle == .pill && c.settings.glowScreenEdgesOnCompletion, "pill timer and glow are on by default")
         check(Streaks.compute(days: c.records.filter { $0.completed && $0.phase == .focus }.map(\.endedAt)).current >= 30, "streak counts sample history")
@@ -216,6 +217,33 @@ enum Snapshot {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         renderView(host, name, dir)
+    }
+
+    /// The Default icon at 2× on a dark navy menu bar, for comparing with Flow's: a session
+    /// (running), the same before Start, and a break in the break's colour.
+    private static func renderDefaultPill(_ dir: URL) {
+        let bar = NSColor(srgbRed: 31 / 255, green: 39 / 255, blue: 75 / 255, alpha: 1)
+        let dark = NSAppearance(named: .darkAqua)!
+        let items = [MenuBarArt.pill(time: "14:42", active: true, tint: nil),
+                     MenuBarArt.pill(time: "25:00", active: false, tint: nil),
+                     MenuBarArt.pill(time: "04:35", active: true, tint: Theme.nsColor(for: .shortBreak))]
+        let w: CGFloat = 200, h: CGFloat = 30
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * 2), pixelsHigh: Int(h * 2), bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: w, height: h)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        dark.performAsCurrentDrawingAppearance {
+            bar.setFill(); NSRect(x: 0, y: 0, width: w, height: h).fill()
+            var x: CGFloat = 8
+            for im in items {
+                let shown = im.isTemplate ? im.tinted(.white) : im
+                shown.draw(in: NSRect(x: x, y: (h - im.size.height) / 2, width: im.size.width, height: im.size.height))
+                x += im.size.width + 14
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("16c-menubar-default.png"))
     }
 
     /// Every menu bar style in every state, on a light and a dark menu bar, at 2×:

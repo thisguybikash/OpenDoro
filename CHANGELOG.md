@@ -83,13 +83,15 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
   saves pictures of the window. Use it with `--data-dir` and a copy of your data.
 
 ### Changed
-- **The menu bar icon is redrawn,** in one style throughout: a progress ring about 16 points across
-  with round ends that fills anticlockwise from 12 o'clock, a small gap on each side before its faint
-  track, and two rounded bars while paused. **Default** is the ring and the time (it was the
-  hourglass), **Circular** is the ring alone (the time is in its tooltip), **Classic** the time alone,
-  **Progress bar** a short capsule that fills the same way, and **Pill** and **Solid** keep the time
-  in a shape, filled while running and outlined while stopped. The ⏸ character before a paused time
-  is gone; the bars show it.
+- **The menu bar icon is redrawn.** **Default** (it was called Pill) is now Flow's design: the time
+  in white 11.5-point digits on a 44 × 16-point capsule, a faint wash of the menu bar's own colour
+  during a session and filled with the break's colour during a break; the time is dimmer before Start
+  and while paused. The other styles share one look: a progress ring about 16 points across with
+  round ends that fills anticlockwise from 12 o'clock, a small gap on each side before its faint
+  track, and two rounded bars while paused. **Ring and Time** (it was called Default) is the ring and
+  the time, **Circular** the ring alone (the time is in its tooltip), **Classic** the time alone,
+  **Progress bar** a short capsule that fills the same way, and **Solid** the time in a rounded
+  rectangle. The ⏸ character before a paused time is gone; the bars show it.
 - **Icons are SF Symbols** again, everywhere: the window, Settings, menus and the menu bar, at the
   regular weight and the system's sizes. They're drawn by macOS, so they match the system and every
   text size. Hugeicons and its generator script are gone.

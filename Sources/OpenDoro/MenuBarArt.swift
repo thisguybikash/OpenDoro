@@ -83,13 +83,27 @@ enum MenuBarArt {
 
     // MARK: Time in a shape
 
-    /// The time in a capsule sized for the widest time, so the menu bar never shifts as digits
-    /// change. Filled while running, with the digits cut out; outlined while stopped.
-    static func pill(time: String, filled: Bool, tint: NSColor?) -> NSImage {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+    /// The Default icon, as in Flow: the time in white on a capsule 16 points tall, sized for the
+    /// widest time so the menu bar never shifts as digits change (44 points for "00:00", in 11.5-point
+    /// semibold digits). Without a
+    /// colour the capsule is a faint wash of the menu bar's own colour (14%), with the time in the
+    /// menu bar's text colour; with one (a break, or Menu Bar Colour set to Always) it's filled with
+    /// that colour and the time is white. Before Start and while paused the time is dimmer.
+    static func pill(time: String, active: Bool, tint: NSColor?) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
         let widest = time.count > 5 ? "00:00:00" : "00:00"
         let tw = ceil((widest as NSString).size(withAttributes: [.font: font]).width)
-        return shape(time, font: font, width: tw + 18, shapeHeight: 17, radius: 8.5, filled: filled, tint: tint)
+        return image(width: tw + 9, tint: tint) { r, ink in
+            let h: CGFloat = 16
+            let box = NSRect(x: 0, y: (r.height - h) / 2, width: r.width, height: h)
+            let capsule = NSBezierPath(roundedRect: box, xRadius: h / 2, yRadius: h / 2)
+            (tint ?? ink.withAlphaComponent(0.14)).setFill()
+            capsule.fill()
+            let ts = (time as NSString).size(withAttributes: [.font: font])
+            let textColour = (tint == nil ? ink : NSColor.white).withAlphaComponent(active ? 1 : 0.55)
+            (time as NSString).draw(at: NSPoint(x: (r.width - ts.width) / 2, y: box.minY + (h - ts.height) / 2),
+                                    withAttributes: [.font: font, .foregroundColor: textColour])
+        }
     }
 
     /// The time in a rounded rectangle, sized to the text. Filled while running, outlined while stopped.

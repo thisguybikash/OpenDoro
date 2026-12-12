@@ -131,8 +131,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         switch style {
         case .pill:
-            // Just the time in a fixed-width capsule: filled while running, outlined otherwise.
-            return (MenuBarArt.pill(time: time, filled: running, tint: tint), t(label.map { $0 + " " } ?? "", labelFont), .imageTrailing)
+            // Flow's Default: the time on a soft capsule, filled with the colour during a break.
+            return (MenuBarArt.pill(time: time, active: running, tint: tint), t(label.map { $0 + " " } ?? "", labelFont), .imageTrailing)
         case .default:
             // The ring, and the time once a session has started.
             return (mark, t(text.isEmpty ? "" : " " + text, font), .imageLeading)
@@ -153,7 +153,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     /// The pill, for the snapshots.
     static func pillImage(time: String, filled: Bool, tint: NSColor?) -> NSImage {
-        MenuBarArt.pill(time: time, filled: filled, tint: tint)
+        MenuBarArt.pill(time: time, active: filled, tint: tint)
     }
 
     private func attributed(_ s: String, _ font: NSFont, _ tint: NSColor?) -> NSAttributedString {

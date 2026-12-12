@@ -14,8 +14,9 @@ enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .pill: return "Pill"
-        case .default: return "Default"
+        // Titles as in Flow: its Default is the time on a capsule. (The saved names stay.)
+        case .pill: return "Default"
+        case .default: return "Ring and Time"
         case .classic: return "Classic"
         case .solid: return "Solid"
         case .circular: return "Circular"
