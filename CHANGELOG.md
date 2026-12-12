@@ -86,6 +86,11 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - New README screenshots of the timer, a break, Statistics, Settings and the menu bar icon.
 
 ### Changed
+- **The notice when a session or break ends looks like Flow's:** OpenDoro's icon, "Session
+  completed." or "Break completed.", and a motivational quote if quotes are on (for breaks too).
+  It has no Start or Skip buttons any more; the timer carries on by itself or waits in the menu bar.
+  It stays up for six seconds with a quote and four without, and a close button shows in its corner
+  while the pointer is over it, as on a macOS banner.
 - **The menu bar icon is redrawn.** **Default** (it was called Pill) is now Flow's design: the time
   in white 11.5-point digits on a 44 × 16-point capsule, a faint wash of the menu bar's own colour
   during a session and filled with the break's colour during a break; the time is dimmer before Start
@@ -111,10 +116,10 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - Keep Window on Top is turned on once (see above). Turn it off in Settings → General → Appearance.
 
 ### Fixed
-- **The full-screen break's buttons and the notice's buttons work on the first click.** A break
-  usually starts while you're working in another app, and macOS doesn't always bring OpenDoro
-  forward for it, so a click there only brought OpenDoro forward and the button never saw it. The
-  notice also opened under the full-screen break, hidden; it now sits above it.
+- **The full-screen break's buttons work on the first click.** A break usually starts while you're
+  working in another app, and macOS doesn't always bring OpenDoro forward for it, so a click there
+  only brought OpenDoro forward and the button never saw it. The same goes for the notice, which
+  also opened under the full-screen break, hidden; it now sits above it.
 - **No more break-coloured flash after a break.** The screen edges glowed in the colour of what had
   just ended, so the break's colour flashed once the break was over and a session had begun. They
   now glow in the colour of what comes next: the break's as a break begins, the session's as it

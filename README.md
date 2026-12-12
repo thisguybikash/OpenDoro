@@ -89,7 +89,7 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - All sessions: details, interruptions, edit, delete, add, and show incomplete sessions.
   - Export as CSV or text; reset.
 - **Screen edge glow:** the edges of every screen glow briefly when a session or break ends, in the colour of what comes next.
-- **Notifications:** session and break sounds, volume, motivational quotes, and a ticking metronome.
+- **Notifications:** a notice like Flow's when a session or break ends (the app icon, what ended and a motivational quote, if on), session and break sounds, volume, and a ticking metronome.
 - **Window:**
   - One small window that opens under the menu bar icon, like a menu, and fits its page. Drag it anywhere and it opens there next time.
   - The timer in large digits with a Play/Pause button, laid out like Flow's, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.

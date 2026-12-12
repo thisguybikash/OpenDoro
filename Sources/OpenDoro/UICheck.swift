@@ -288,8 +288,8 @@ enum UICheck {
         } else { check(false, "the full-screen break opens") }
         wm.closeFullscreenBreak()
         await wait(0.5)
-        Toast.show(.init(title: "Break completed.", message: "Let's focus.", accent: .success,
-                         actions: [.init(title: "Start") {}]), sound: nil)
+        Toast.show(.init(title: "Website blocking needs permission", message: "Allow OpenDoro to control your browser.",
+                         accent: .warning, actions: [.init(title: "Open Settings") {}]), sound: nil)
         await wait(0.6)
         if let t = Toast.panel {
             check(t.canBecomeKey && takesFirstClick(t, at: NSPoint(x: t.frame.width - 40, y: 26)),
@@ -297,6 +297,40 @@ enum UICheck {
         } else { check(false, "the notice opens") }
         Toast.dismiss()
         await wait(0.3)
+
+        // A session that ends for real: the notice says so, with the app's icon and nothing to press.
+        let glow = c.settings.glowScreenEdgesOnCompletion, full = c.settings.fullscreenAtStartOfBreak
+        let auto = c.settings.durations.startBreakAutomatically, quotes = c.settings.showMotivationalQuotes
+        let notes = c.settings.allowNotifications
+        c.settings.glowScreenEdgesOnCompletion = false
+        c.settings.fullscreenAtStartOfBreak = false
+        c.settings.durations.startBreakAutomatically = false
+        c.settings.allowNotifications = true
+        for (quote, name) in [(true, "notice-quote"), (false, "notice-plain")] {
+            c.settings.showMotivationalQuotes = quote
+            c.restartCycle()
+            c.start()
+            c.fastForward(c.plannedSeconds + 1)
+            c.reconcile()
+            await wait(0.8)
+            let n = Toast.last
+            check(n?.title == "Session completed." && n?.accent == .app && n?.actions.isEmpty == true,
+                  "a finished session's notice shows the app icon and what ended, with no buttons")
+            check(quote ? !(n?.message.isEmpty ?? true) : (n?.message.isEmpty ?? false),
+                  quote ? "with a quote when quotes are on" : "and nothing more when quotes are off")
+            if let p = Toast.panel, let img = capture(p) {
+                try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
+                    .write(to: dir.appendingPathComponent("\(name).png"))
+            }
+            Toast.dismiss()
+            await wait(0.3)
+        }
+        c.settings.glowScreenEdgesOnCompletion = glow
+        c.settings.fullscreenAtStartOfBreak = full
+        c.settings.durations.startBreakAutomatically = auto
+        c.settings.showMotivationalQuotes = quotes
+        c.settings.allowNotifications = notes
+        c.restartCycle()
     }
 
     /// The menu bar icon's button, drawn as it is in the menu bar. (macOS 26 draws status items

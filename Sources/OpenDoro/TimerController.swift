@@ -298,12 +298,12 @@ final class TimerController: ObservableObject {
         advance()
         let nextPhase = phase
         if finished == .focus {
-            notify(title: "Session completed.", body: settings.showMotivationalQuotes ? Quotes.random() : "Take a break.",
+            notify(title: "Session completed.", body: settings.showMotivationalQuotes ? Quotes.random() : "",
                    sound: settings.sessionCompleteSound, finished: finished, next: nextPhase, overdue: overdue)
             if durations.startBreakAutomatically { start() }
         } else {
             onBreakEnded?()
-            notify(title: "Break completed.", body: "Let's focus.", sound: settings.breakCompleteSound, finished: finished, next: nextPhase, overdue: overdue)
+            notify(title: "Break completed.", body: settings.showMotivationalQuotes ? Quotes.random() : "", sound: settings.breakCompleteSound, finished: finished, next: nextPhase, overdue: overdue)
             if durations.startSessionsAutomatically { start() }
         }
     }
@@ -315,14 +315,9 @@ final class TimerController: ObservableObject {
             ScreenGlow.flash(color: Theme.glowNS(for: glow))
         }
         guard settings.allowNotifications else { return }
-        var actions: [Toast.Action] = []
-        if session == nil {
-            actions.append(.init(title: "Start") { [weak self] in self?.start() })
-            if next.isBreak { actions.append(.init(title: "Skip") { [weak self] in self?.skip() }) }
-        } else if next.isBreak, canSkip {
-            actions.append(.init(title: "Skip") { [weak self] in self?.skip() })
-        }
-        Toast.show(.init(title: title, message: body, accent: .success, actions: actions), sound: nil, sticky: session == nil)
+        // As in Flow: what ended and, if they're on, a quote. Nothing to press: the timer carries
+        // on by itself, or waits in the menu bar for you.
+        Toast.show(.init(title: title, message: body, accent: .app, actions: []), sound: nil)
     }
 
     private func schedule(_ seconds: TimeInterval) {
