@@ -75,8 +75,14 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
   - Reset to Defaults. The defaults are the beta 2 look: violet sessions, orchid breaks.
 - The menu bar icon's menu shows each item's global shortcut, a Tag submenu and Reset Cycle.
 - With global shortcuts off, a link under Start/Stop turns them on.
+- `--ui-check <folder>` (for development): opens the real window and works it with mouse clicks and
+  keys, checking pages, sizes, closing and reopening, the break colour and Keep Window on Top, and
+  saves pictures of the window. Use it with `--data-dir` and a copy of your data.
 
 ### Changed
+- **Icons are SF Symbols** again, everywhere: the window, Settings, menus and the menu bar. They're
+  drawn by macOS, so they match the system and every text size. Hugeicons and its generator script
+  are gone.
 - **Global shortcuts are on** for new installs, and so is Hide Window When Timer Starts. An upgrade
   keeps your settings.
 - Changing a duration always changes the session in progress (there are no presets to keep it).

@@ -13,6 +13,12 @@ final class MainWindow: NSWindow {
     override func performClose(_ sender: Any?) { WindowManager.shared.hideMainWindow() }
 }
 
+/// The window floats over other apps, so a click on it should do what it says even while another
+/// app is in front, rather than only bringing OpenDoro forward.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// Routes the main window between its pages: the timer, and Statistics and Settings from its buttons.
 @MainActor
 final class MainRoute: ObservableObject {
@@ -138,7 +144,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.hidesOnDeactivate = false
-        let host = NSHostingView(rootView: MainView(c: c, route: .shared))
+        let host = FirstClickHostingView(rootView: MainView(c: c, route: .shared))
         // The window's size is set here, from the height the page asks for, not by the view.
         host.sizingOptions = []
         w.contentView = host

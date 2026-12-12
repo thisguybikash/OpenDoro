@@ -1,0 +1,300 @@
+import AppKit
+import SwiftUI
+
+/// `--ui-check <folder>`: runs the app for real (menu bar icon, the main window on screen) and works
+/// its window the way you would: mouse clicks on its buttons, keys, a drag, the menu bar icon.
+/// It prints one line per check and saves pictures of the window to the folder. Run it with
+/// `--data-dir` pointing at a copy of your data: it starts and skips sessions.
+@MainActor
+enum UICheck {
+    private static var ok = true
+    private static var dir = URL(fileURLWithPath: ".")
+    private static var c: TimerController { .shared }
+    private static var wm: WindowManager { .shared }
+
+    static func start(dir: String) {
+        self.dir = URL(fileURLWithPath: dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: self.dir, withIntermediateDirectories: true)
+        Task { @MainActor in
+            await run()
+            print(ok ? "UI CHECK PASSED" : "UI CHECK FAILED")
+            exit(ok ? 0 : 1)
+        }
+    }
+
+    private static func check(_ cond: Bool, _ what: String) {
+        print(cond ? "ok   \(what)" : "FAIL \(what)")
+        if !cond { ok = false }
+    }
+
+    private static func wait(_ s: Double = 0.6) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+
+    private static var window: NSWindow? { NSApp.windows.first { $0 is MainWindow } }
+
+    private static func run() async {
+        // Start from a known state: on top, on the timer, no remembered place, timer stopped.
+        UserDefaults.standard.removeObject(forKey: "MainWindowTopLeft")
+        c.settings.keepWindowOnTop = true
+        c.settings.hideWindowOnTimerStart = true
+        c.settings.fullscreenAtStartOfBreak = false
+        c.settings.allowNotifications = false
+        c.settings.glowScreenEdgesOnCompletion = false
+        c.settings.enableCommitmentMode = false
+        c.restartCycle()
+        wm.showMainWindowAtLaunch()
+        await wait(1.5)
+
+        guard let w = window else { check(false, "the main window opens"); return }
+        check(w.isVisible, "the window opens")
+        if !w.isKeyWindow {
+            // macOS may not bring forward an app started from a shell; a real click on the icon does.
+            NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); await wait(0.5)
+        }
+        print("note key window: \(w.isKeyWindow), app active: \(NSApp.isActive)")
+        check(abs(w.frame.width - WindowManager.width) < 1, "the window is \(Int(WindowManager.width)) wide (\(Int(w.frame.width)))")
+        check(!w.styleMask.contains(.resizable) && !w.styleMask.contains(.miniaturizable), "no resize or minimise")
+        let shown = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].filter { w.standardWindowButton($0)?.isHidden == false }
+        check(shown.isEmpty, "no traffic-light buttons")
+        check(w.level == .floating && w.collectionBehavior.contains(.canJoinAllSpaces) && w.collectionBehavior.contains(.fullScreenAuxiliary),
+              "on top, on every Space and over full-screen apps")
+        let timerHeight = w.frame.height
+        check(timerHeight > 250 && timerHeight < 480, "the window fits the timer (\(Int(timerHeight)) tall)")
+        if let icon = wm.statusItem?.buttonFrameOnScreen {
+            check(abs(w.frame.midX - icon.midX) < 2 || w.frame.minX <= 9 || w.frame.maxX >= (w.screen?.visibleFrame.maxX ?? 0) - 9,
+                  "it opens under the menu bar icon")
+            check(w.frame.maxY <= icon.minY && icon.minY - w.frame.maxY < 40, "just below the menu bar")
+        }
+        shot("01-timer")
+        let top = w.frame.maxY
+
+        // The header's buttons, clicked with the mouse (they sit where a title bar would be).
+        // (A first click while another app is in front needs a real click: a synthesized event
+        // can't make macOS bring the app forward. The window accepts first clicks for that.)
+        if let hit = w.contentView?.superview?.hitTest(NSPoint(x: 317, y: w.frame.height - 27)) {
+            check(hit.acceptsFirstMouse(for: nil), "the header takes a first click while another app is in front")
+        }
+        check(press("Settings"), "click Settings")
+        await wait()
+        check(MainRoute.shared.tab == .settings && SettingsNav.shared.path.isEmpty, "Settings opens on its first page")
+        check(abs(w.frame.height - WindowManager.maxHeight) < 1, "Settings is taller: the window grows to its most (\(Int(w.frame.height)))")
+        check(abs(w.frame.maxY - top) < 1, "the window keeps its top edge as it grows")
+        shot("02-settings")
+
+        SettingsNav.shared.push(.appearance)
+        await wait()
+        check(SettingsNav.shared.path == [.appearance], "Appearance opens")
+        shot("03-appearance")
+        key(53)   // Esc
+        await wait()
+        check(MainRoute.shared.tab == .settings && SettingsNav.shared.path.isEmpty, "Esc goes back a page")
+        SettingsNav.shared.push(.about)
+        await wait()
+        shot("04-about")
+        check(abs(w.frame.maxY - top) < 1, "pages keep the window's top edge")
+        key(53); await wait(0.3)
+        key(53); await wait()
+        check(MainRoute.shared.tab == .timer, "Esc on Settings' first page goes back to the timer")
+        check(abs(w.frame.height - timerHeight) < 1, "the window shrinks back to the timer")
+        check(abs(w.frame.maxY - top) < 1, "and keeps its top edge")
+
+        check(press("Statistics"), "click Statistics")
+        await wait()
+        check(MainRoute.shared.tab == .statistics, "Statistics opens")
+        shot("05-statistics")
+        check(press("Back"), "click Back")
+        await wait()
+        check(MainRoute.shared.tab == .timer, "Back goes to the timer")
+
+        key(19, chars: "2", command: true); await wait()
+        check(MainRoute.shared.tab == .statistics, "⌘2 opens Statistics")
+        key(18, chars: "1", command: true); await wait()
+        check(MainRoute.shared.tab == .timer, "⌘1 goes back to the timer")
+        key(43, chars: ",", command: true); await wait()
+        check(MainRoute.shared.tab == .settings, "⌘, opens Settings")
+        key(53); await wait()
+
+        // More opens its menu; the check closes it again.
+        var moreTitles: [String] = []
+        let token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in
+            guard let m = n.object as? NSMenu else { return }
+            moreTitles = m.items.map(\.title)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { m.cancelTracking() }
+        }
+        check(press("More"), "click More")
+        await wait(1.0)
+        NotificationCenter.default.removeObserver(token)
+        check(moreTitles.filter { !$0.isEmpty } == ["How It Works", "Keyboard Shortcuts…", "About OpenDoro", "Quit OpenDoro"],
+              "More lists How It Works, Keyboard Shortcuts, About and Quit (\(moreTitles.filter { !$0.isEmpty }))")
+
+        // A break fills the timer with the break's colour.
+        check(press("Skip"), "click Skip")
+        await wait(0.8)
+        check(c.phase.isBreak, "Skip moves on to the break")
+        shot("06-break")
+        if let px = pixel(x: 20, yFromTop: w.frame.height / 2) {
+            let fill = Theme.nsColor(for: c.phase)
+            var expected = fill
+            w.effectiveAppearance.performAsCurrentDrawingAppearance { expected = fill.usingColorSpace(.sRGB) ?? fill }
+            print("note window \(hex(px)), break colour \(hex(expected))")
+            let d = abs(px.redComponent - expected.redComponent) + abs(px.greenComponent - expected.greenComponent) + abs(px.blueComponent - expected.blueComponent)
+            check(d < 0.06, "the window is the break's colour (off by \(String(format: "%.3f", d)))")
+        } else {
+            print("note the window picture couldn't be read, so its colour isn't checked")
+        }
+        check(press("Reset Cycle"), "click Reset Cycle")
+        await wait(0.8)
+        check(!c.phase.isBreak && c.position.focusIndex == 0, "Reset Cycle goes back to the first session")
+
+        // A window moved by you is remembered. (A synthesized drag can't move a window, so this
+        // moves it the way AppKit does at the end of a drag; the drag itself is for a person to try.)
+        check(w.isMovableByWindowBackground, "the window can be dragged by its background")
+        w.setFrameOrigin(NSPoint(x: w.frame.minX - 140, y: w.frame.minY - 90))
+        await wait(0.3)
+        check(UserDefaults.standard.string(forKey: "MainWindowTopLeft") != nil, "a moved window's place is remembered")
+        let place = NSPoint(x: w.frame.minX, y: w.frame.maxY)
+
+        // × closes; the menu bar icon opens it again at the remembered place, and closes it.
+        check(press("Close"), "click ×")
+        await wait()
+        check(!w.isVisible, "× closes the window")
+        wm.toggleMainWindow()
+        await wait()
+        check(w.isVisible && abs(w.frame.minX - place.x) < 1 && abs(w.frame.maxY - place.y) < 1, "the icon opens it where it was dragged")
+        check(MainRoute.shared.tab == .timer, "it opens on the timer")
+        NSApp.deactivate()
+        await wait()
+        check(w.isVisible, "on top, it stays open when another app is in front")
+        wm.toggleMainWindow()
+        await wait()
+        check(!w.isVisible, "the icon closes it")
+        wm.toggleMainWindow(); await wait()
+        key(13, chars: "w", command: true); await wait()
+        check(!w.isVisible, "⌘W closes it")
+        wm.toggleMainWindow(); await wait()
+        key(53); await wait()
+        check(!w.isVisible, "Esc on the timer closes it")
+
+        // A place that's no longer on a screen falls back to under the icon.
+        UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: -9000, y: 9000)), forKey: "MainWindowTopLeft")
+        wm.showMainWindow(); await wait()
+        if let icon = wm.statusItem?.buttonFrameOnScreen { check(w.frame.maxY <= icon.minY && icon.minY - w.frame.maxY < 40, "an off-screen place falls back to under the icon") }
+
+        // Keep Window on Top off: an ordinary window.
+        c.settings.keepWindowOnTop = false
+        await wait()
+        check(w.level == .normal && w.collectionBehavior.isEmpty, "Keep Window on Top off makes it an ordinary window")
+        c.settings.keepWindowOnTop = true
+        await wait()
+        check(w.level == .floating, "and on again")
+
+        // Space starts the timer, which hides the window (Hide Window When Timer Starts).
+        key(49, chars: " "); await wait()
+        check(c.state == .running, "Space starts the timer")
+        check(!w.isVisible, "starting a session hides the window")
+        wm.showMainWindow(); await wait()
+        shot("07-running")
+        check(press("Stop"), "click Stop")
+        await wait()
+        check(c.state == .paused, "the round button stops the timer")
+        c.restartCycle()
+        wm.hideMainWindow()
+    }
+
+    // MARK: Working the window
+
+    /// Where each control is, from the window's top-left corner, in points. SwiftUI builds its
+    /// accessibility tree only for assistive apps, so the check clicks by place: the timer's
+    /// header and button have a fixed layout (see TimerCard and DetailPage).
+    private static let places: [String: NSPoint] = [
+        "Close": NSPoint(x: 27, y: 27),
+        "Skip": NSPoint(x: 207, y: 27), "Reset Cycle": NSPoint(x: 239, y: 27),
+        "Statistics": NSPoint(x: 285, y: 27), "Settings": NSPoint(x: 317, y: 27), "More": NSPoint(x: 349, y: 27),
+        "Back": NSPoint(x: 31, y: 31),
+        "Start": NSPoint(x: 190, y: 278), "Stop": NSPoint(x: 190, y: 278),
+    ]
+
+    /// Clicks a control with a real mouse click at its centre.
+    @discardableResult
+    private static func press(_ label: String) -> Bool {
+        guard let w = window, let p = places[label] else { print("     (no place for \(label))"); return false }
+        if w.isVisible && !w.isKeyWindow {
+            // A real click brings the app forward first; a synthesized one can't, so do it here.
+            print("note brought the window forward before clicking \(label)")
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+        }
+        click(NSPoint(x: p.x, y: w.frame.height - p.y), in: w)
+        return true
+    }
+
+    private static func mouse(_ t: NSEvent.EventType, _ p: NSPoint, _ w: NSWindow) -> NSEvent {
+        NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                           windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseUp ? 0 : 1)!
+    }
+
+    private static func click(_ p: NSPoint, in w: NSWindow) {
+        NSApp.postEvent(mouse(.leftMouseDown, p, w), atStart: false)
+        NSApp.postEvent(mouse(.leftMouseUp, p, w), atStart: false)
+    }
+
+    private static func drag(from p: NSPoint, by d: NSPoint) {
+        guard let w = window else { return }
+        NSApp.postEvent(mouse(.leftMouseDown, p, w), atStart: false)
+        for i in 1...6 {
+            let q = NSPoint(x: p.x + d.x * CGFloat(i) / 6, y: p.y + d.y * CGFloat(i) / 6)
+            NSApp.postEvent(mouse(.leftMouseDragged, q, w), atStart: false)
+        }
+        NSApp.postEvent(mouse(.leftMouseUp, NSPoint(x: p.x + d.x, y: p.y + d.y), w), atStart: false)
+    }
+
+    private static func key(_ code: UInt16, chars: String = "\u{1b}", command: Bool = false) {
+        guard let w = window else { return }
+        let ch = code == 53 ? "\u{1b}" : chars
+        for t in [NSEvent.EventType.keyDown, .keyUp] {
+            let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                     windowNumber: w.windowNumber, context: nil, characters: ch, charactersIgnoringModifiers: ch,
+                                     isARepeat: false, keyCode: code)!
+            NSApp.postEvent(e, atStart: false)
+        }
+    }
+
+    // MARK: Pictures
+
+    private typealias CaptureFn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    /// The window as it's on screen, glass and all (an app may picture its own windows).
+    private static func capture() -> CGImage? {
+        guard let w = window, let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let f = unsafeBitCast(sym, to: CaptureFn.self)
+        // .null rect = the window's bounds; option 8 = this window only; 1 = ignore its shadow.
+        return f(.null, 8, UInt32(w.windowNumber), 1)?.takeRetainedValue()
+    }
+
+    private static func hex(_ c: NSColor) -> String {
+        String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+
+    private static func shot(_ name: String) {
+        guard let img = capture() else { print("note no picture for \(name)"); return }
+        let rep = NSBitmapImageRep(cgImage: img)
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+    }
+
+    /// A pixel of the window's picture in sRGB, the space the theme's colours are in. Core Graphics
+    /// converts it from the picture's own space (Display P3 on most Macs) as it draws it.
+    private static func pixel(x: CGFloat, yFromTop: CGFloat) -> NSColor? {
+        guard let w = window, let img = capture(), let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let scale = CGFloat(img.width) / w.frame.width
+        var px = [UInt8](repeating: 0, count: 4)
+        let drawn = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: srgb,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            // Place the picture so the wanted pixel lands on the context's only one.
+            let px0 = (x * scale).rounded(.down), py0 = CGFloat(img.height) - (yFromTop * scale).rounded(.down) - 1
+            ctx.draw(img, in: CGRect(x: -px0, y: -py0, width: CGFloat(img.width), height: CGFloat(img.height)))
+            return true
+        }
+        guard drawn else { return nil }
+        return NSColor(srgbRed: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
+    }
+}

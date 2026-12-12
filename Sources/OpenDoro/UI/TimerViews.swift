@@ -91,18 +91,19 @@ struct TimerCard: View {
             .buttonStyle(.plain)
             .glassCircle(fallbackFill: Color.primary.opacity(0.07))
             .help("Close (Esc)")
+            .accessibilityLabel("Close")
             Spacer()
             HStack(spacing: 0) {
-                HeaderButton(icon: .chevronRight, help: c.canSkip ? (onBreak ? "Skip break" : "Skip session") : "Commitment Mode is on") { c.skip() }
+                HeaderButton(icon: .chevronRight, label: "Skip", help: c.canSkip ? (onBreak ? "Skip break" : "Skip session") : "Commitment Mode is on") { c.skip() }
                     .disabled(!c.canSkip)
-                HeaderButton(icon: .reset, help: "Reset Cycle (⌘R): back to the first session") { c.restartCycle() }
+                HeaderButton(icon: .reset, label: "Reset Cycle", help: "Reset Cycle (⌘R): back to the first session") { c.restartCycle() }
                     .disabled(!c.canRestartCycle)
             }
             .headerCapsule()
             HStack(spacing: 0) {
-                HeaderButton(icon: .table, help: "Statistics (⌘2)") { route.go(.statistics) }
-                HeaderButton(icon: .settings, help: "Settings (⌘,)") { route.go(.settings) }
-                HeaderButton(icon: .more, help: "More") { moreAnchor.popUp(moreMenu) }
+                HeaderButton(icon: .chart, label: "Statistics", help: "Statistics (⌘2)") { route.go(.statistics) }
+                HeaderButton(icon: .settings, label: "Settings", help: "Settings (⌘,)") { route.go(.settings) }
+                HeaderButton(icon: .more, label: "More", help: "More") { moreAnchor.popUp(moreMenu) }
                     .background(MenuAnchorView(anchor: moreAnchor))
             }
             .headerCapsule()
@@ -188,7 +189,7 @@ struct TimerCard: View {
         let keys = c.settings.enableGlobalHotkeys ? "Space, or \(combo) from any app" : "Space"
         return Button { c.toggle() } label: {
             IconView(running ? .stop : .play, size: 26, weight: 2)
-                .offset(x: running ? 0 : 2)   // a triangle looks centred a little toward its tip
+                .offset(x: running ? 0 : 1.5)   // a triangle looks centred a little toward its tip
         }
         .buttonStyle(RoundButtonStyle(fill: onBreak ? .white : tint, ink: onBreak ? tint : .white))
         .disabled(running && !c.canStop)
@@ -218,6 +219,7 @@ private struct RoundButtonStyle: ButtonStyle {
 /// An icon button in one of the timer's glass capsules.
 private struct HeaderButton: View {
     let icon: Icon
+    let label: String
     let help: String
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
@@ -231,6 +233,7 @@ private struct HeaderButton: View {
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.35)
         .help(help)
+        .accessibilityLabel(label)
     }
 }
 

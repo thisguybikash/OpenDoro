@@ -40,6 +40,7 @@ Checks:
 ```bash
 swift run OpenDoro --self-test               # timer math, cycle order, streak rules, URL matching
 swift run OpenDoro --snapshot /tmp/od-snaps  # drives a real cycle and renders every screen
+swift run OpenDoro --data-dir /tmp/od-data --ui-check /tmp/od-ui   # opens the real window and clicks through it
 ```
 
 ## Releasing
@@ -108,7 +109,7 @@ The build is ad-hoc signed, so on first launch you need to allow it in **System 
 
 MIT. See [LICENSE](LICENSE).
 
-Icons are from [Hugeicons](https://hugeicons.com) (`@hugeicons/core-free-icons`, stroke-rounded), MIT licence, Copyright (c) 2025 Hugeicons.
+Icons are Apple's [SF Symbols](https://developer.apple.com/sf-symbols/), drawn by macOS.
 
 OpenDoro is an independent project. It isn't affiliated with or endorsed by Flow (Yugen GmbH) or Raycast,
 and it contains none of their code or assets.

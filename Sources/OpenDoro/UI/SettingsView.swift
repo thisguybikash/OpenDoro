@@ -101,7 +101,7 @@ struct SettingsRoot: View {
                 StandardRow(title: "About OpenDoro", icon: .info) { nav.push(.about) }
                 StandardRow(title: "How It Works", icon: .help) { nav.push(.howItWorks) }
                 StandardRow(title: "Automation", icon: .terminal) { nav.push(.automation) }
-                StandardRow(title: "Feedback & Support", value: "GitHub", icon: .globe, chevron: false) { NSWorkspace.shared.open(AppLinks.issues) }
+                StandardRow(title: "Feedback & Support", value: "GitHub", icon: .feedback, chevron: false) { NSWorkspace.shared.open(AppLinks.issues) }
             }
 
             SettingsSection {
@@ -392,8 +392,8 @@ struct AboutPage: View {
                 Text("Focus from the keyboard.").font(.system(size: 14)).foregroundStyle(.secondary)
                 Text("Version \(version)").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 2)
                 HStack(spacing: 28) {
-                    LinkCircle(title: "GitHub", icon: .globe, url: AppLinks.repository)
-                    LinkCircle(title: "Report an Issue", icon: .alert, url: AppLinks.issues)
+                    LinkCircle(title: "GitHub", icon: .code, url: AppLinks.repository)
+                    LinkCircle(title: "Report an Issue", icon: .bug, url: AppLinks.issues)
                 }
                 .padding(.top, 16)
             }
@@ -408,7 +408,7 @@ struct AboutPage: View {
 
             SettingsSection {
                 StandardRow(title: "Data Folder", icon: .folder, chevron: false) { NSWorkspace.shared.open(Store.directory) }
-                StandardRow(title: "Licence", description: "MIT. Icons by Hugeicons, MIT.", value: "MIT", icon: .fileText, chevron: false) {
+                StandardRow(title: "Licence", description: "Icons are Apple’s SF Symbols.", value: "MIT", icon: .fileText, chevron: false) {
                     NSWorkspace.shared.open(AppLinks.license)
                 }
             }

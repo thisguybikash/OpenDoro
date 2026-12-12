@@ -17,6 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         WindowManager.shared.statusItem = item
         WindowManager.shared.setUp()
+        if let i = CommandLine.arguments.firstIndex(of: "--ui-check"), CommandLine.arguments.count > i + 1 {
+            UICheck.start(dir: CommandLine.arguments[i + 1])
+            return
+        }
         c.applyLaunchSettings()
         if c.settings.showWindowAtLaunch { WindowManager.shared.showMainWindowAtLaunch() }
     }
