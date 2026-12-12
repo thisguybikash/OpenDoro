@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
         WindowManager.shared.statusItem = item
         WindowManager.shared.setUp()
+        if CommandLine.arguments.contains("--notify-check") { UICheck.notifyCheck(); return }
+        // Real macOS notifications when a session or break ends (asks once, if Notifications is on).
+        SystemNotifications.shared.setUp(askIfNeeded: c.settings.allowNotifications && !CommandLine.arguments.contains("--ui-check"))
         if let i = CommandLine.arguments.firstIndex(of: "--readme-shots"), CommandLine.arguments.count > i + 1 {
             UICheck.readmeShots(dir: CommandLine.arguments[i + 1])
             return

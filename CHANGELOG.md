@@ -90,12 +90,18 @@ colour during a break, and shows the time in large, calm digits. You can choose 
   while the pointer is over them and a deeper one while pressed, like toolbar buttons; the tag above
   the time shows a capsule; rows that open a page show a faint rounded tint; value pills deepen; the
   × brightens. Disabled buttons show none.
-- **The notice is drawn as a macOS notification:** a 344 × 58-point Liquid Glass card rounded like
-  the system's, OpenDoro's icon, the title in semibold with the quote below it in the same colour,
-  and "now" at the top right. While the pointer is over it, a close button shows over its corner
-  and an **Open** button (or the notice's own, such as Open Settings) takes the place of "now";
-  clicking the card opens OpenDoro too. It stays while you're reading it and goes a moment after
-  the pointer leaves. The pointer is followed even when OpenDoro isn't the app in front.
+- **Real macOS notifications, kept in Notification Center.** When a session or break ends, OpenDoro
+  now posts a macOS notification, as Flow does: macOS draws it, keeps it in Notification Center
+  until you clear it, follows Focus and Do Not Disturb, and lists OpenDoro in System Settings →
+  Notifications. It has an **Open** action, and clicking it opens OpenDoro on the timer. macOS asks
+  once for permission. OpenDoro still plays its own sound, at its own volume.
+  - The title says what ended ("Session completed." or "Break completed.") and, if quotes are on,
+    a motivational quote follows (for breaks too). There are no Start or Skip buttons: the timer
+    carries on by itself or waits in the menu bar.
+  - If OpenDoro isn't allowed to notify yet, or notifications are off for it in System Settings,
+    Settings → Notifications says so, with a button to allow them or to open System Settings.
+  - The notices about blocking (a blocked app, a browser to allow) stay OpenDoro's own, drawn like a
+    macOS notification, since they matter only in the moment.
 - **Smoother motion throughout,** with one set of curves and durations (`Motion.swift`):
   - Moving between the timer, Statistics, Settings and their pages, the new page fades in with a
     16-point slide from the side it belongs to (from the right going in, the left coming back), the
@@ -103,7 +109,7 @@ colour during a break, and shows the time in large, calm digits. You can choose 
     instead of jumping in one frame.
   - Play turns into Pause and back with the system's symbol animation, and the digits dim gently
     when paused.
-  - The notice slides in from the screen's edge as it fades in, like a macOS banner, and out the
+  - OpenDoro's own notices slide in from the screen's edge as they fade in, like a macOS banner, and out the
     same way.
   - Statistics' bars grow and shrink as you step through weeks or switch Count, Time or the tag
     filter.
@@ -118,10 +124,6 @@ colour during a break, and shows the time in large, calm digits. You can choose 
   are 75 points (they were 84), so the window is 292 points tall, as Flow's is.
 - **"Short Break" is now "Break"** everywhere: the timer, the menu bar, Statistics, exports,
   Calendar and Settings. The long break is still "Long Break".
-- **The notice when a session or break ends looks like Flow's:** OpenDoro's icon, "Session
-  completed." or "Break completed.", and a motivational quote if quotes are on (for breaks too).
-  It has no Start or Skip buttons any more; the timer carries on by itself or waits in the menu bar.
-  It stays up for six seconds with a quote and four without.
 - **The menu bar icon is redrawn.** **Default** (it was called Pill) is now Flow's design: the time
   in white 11.5-point digits on a 44 × 16-point capsule, a faint wash of the menu bar's own colour
   during a session and filled with the break's colour during a break; the time is dimmer before Start
@@ -155,7 +157,7 @@ colour during a break, and shows the time in large, calm digits. You can choose 
   just ended, so the break's colour flashed once the break was over and a session had begun. They
   now glow in the colour of what comes next: the break's as a break begins, the session's as it
   ends. A session or break that ran out while the Mac slept or OpenDoro wasn't running now ends
-  quietly, without a glow or sound when you come back; the notice still shows.
+  quietly, without a glow or sound when you come back; the notification still shows.
 
 ## 2.1.0-beta.2 (11 December 2026)
 

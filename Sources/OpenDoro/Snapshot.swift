@@ -62,7 +62,6 @@ enum Snapshot {
         check((done?.focusedSeconds ?? 0) > 2.5 && (done?.focusedSeconds ?? 0) < 3.5, "stopped time excluded from focus time")
         check(c.phase == .shortBreak && c.state == .running, "short break auto-started")
         render(MainView(c: c, route: MainRoute()), "03-main-break", out, size: mainSize)
-        if let p = Toast.panel?.contentView { renderView(p, "04-toast-completed", out) }
         render(FullscreenBreakView(c: c), "05-fullscreen-break", out, size: NSSize(width: 960, height: 600))
 
         c.skip()

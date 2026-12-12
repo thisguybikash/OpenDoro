@@ -1,25 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// The notice: a floating card in the top-right corner, drawn like a macOS notification. A session
-/// or break ending shows OpenDoro's icon, what ended and, if they're on, a motivational quote.
-/// While the pointer is over it, a close button shows in its corner and an Open button on its
-/// right (or the notice's own button, such as Open Settings); clicking the card opens OpenDoro too.
-/// It needs no Notification Center permission, and never takes the keyboard from your work.
+/// A notice about blocking (an app that's blocked, or a browser OpenDoro may not control yet): a
+/// floating card in the top-right corner, drawn like a macOS notification. These matter only in the
+/// moment, so they aren't kept in Notification Center; a session or break ending is a real macOS
+/// notification (SystemNotifications). While the pointer is over it, a close button shows in its
+/// corner and the notice's own button (or Open) on its right; clicking the card opens OpenDoro.
+/// It never takes the keyboard from your work.
 @MainActor
 enum Toast {
-    /// `app` shows OpenDoro's icon (a session or break ended); the others a coloured symbol.
-    enum Accent { case app, failure, warning
+    /// A blocked app (red shield) or something to allow (orange alert).
+    enum Accent { case failure, warning
         var color: Color {
             switch self {
-            case .app: return .primary
             case .failure: return .red
             case .warning: return .orange
             }
         }
         var icon: Icon {
             switch self {
-            case .app: return .hourglass
             case .failure: return .shield
             case .warning: return .alert
             }
@@ -182,13 +181,9 @@ private struct ToastView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            if content.accent == .app {
-                AppIconView(tile: 31)
-            } else {
-                IconView(content.accent.icon, size: 22, weight: 1.6)
-                    .foregroundStyle(content.accent.color)
-                    .frame(width: 31, height: 31)
-            }
+            IconView(content.accent.icon, size: 22, weight: 1.6)
+                .foregroundStyle(content.accent.color)
+                .frame(width: 31, height: 31)
             VStack(alignment: .leading, spacing: 0) {
                 Text(content.title).font(.system(size: 14, weight: .semibold))
                 if !content.message.isEmpty {

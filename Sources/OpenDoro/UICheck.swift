@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import SwiftUI
 
 /// `--ui-check <folder>`: runs the app for real (menu bar icon, the main window on screen) and works
@@ -19,6 +20,40 @@ enum UICheck {
             await run()
             print(ok ? "UI CHECK PASSED" : "UI CHECK FAILED")
             exit(ok ? 0 : 1)
+        }
+    }
+
+    /// `--notify-check` (run from the app bundle): whether macOS lets OpenDoro post notifications,
+    /// asking if it hasn't yet, then posts one and confirms it reached Notification Center.
+    static func notifyCheck() {
+        let n = SystemNotifications.shared
+        print("bundle: \(Bundle.main.bundleIdentifier ?? "none"), available: \(SystemNotifications.available)")
+        guard SystemNotifications.available else { print("NOTIFY CHECK: not an app bundle"); exit(1) }
+        n.setUp(askIfNeeded: true)
+        // Ask outright, to print macOS's own answer. (Started as a bare executable rather than
+        // through Launch Services, macOS refuses with "Notifications are not allowed for this
+        // application"; launch the app with `open` for this check.)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, error in
+            print("macOS answered: granted \(granted), error: \(error.map { "\(($0 as NSError).domain) \(($0 as NSError).code): \($0.localizedDescription)" } ?? "none")")
+        }
+        Task { @MainActor in
+            // Wait for an answer to macOS's question, if it asked (up to two minutes).
+            for _ in 0..<240 {
+                await wait(0.5)
+                n.refresh()
+                if n.status == .allowed || n.status == .denied { break }
+            }
+            print("status: \(n.status)")
+            guard n.status == .allowed else { print("NOTIFY CHECK: not allowed"); exit(2) }
+            let posted = n.post(title: "Session completed.", body: "OpenDoro's notifications are working.")
+            await wait(1.5)
+            let delivered: [UNNotification] = await withCheckedContinuation { cont in
+                UNUserNotificationCenter.current().getDeliveredNotifications { cont.resume(returning: $0) }
+            }
+            let found = delivered.contains { $0.request.content.title == "Session completed." && $0.request.content.categoryIdentifier == SystemNotifications.category }
+            print("posted: \(posted), in Notification Center: \(found) (\(delivered.count) delivered)")
+            print(found ? "NOTIFY CHECK PASSED" : "NOTIFY CHECK FAILED")
+            exit(found ? 0 : 3)
         }
     }
 
@@ -321,55 +356,37 @@ enum UICheck {
         if let t = Toast.panel {
             check(t.canBecomeKey && takesFirstClick(t, at: NSPoint(x: t.frame.width - 40, y: 26)),
                   "the notice's buttons work on the first click while another app is in front")
+            saveBackdrop(t, "notice")
+            Toast.pointer(inside: true)
+            HoverPreview.on = true
+            await wait(0.5)
+            check(!Toast.leavesBySelf, "the notice stays while the pointer is over it")
+            if let p = Toast.panel { saveBackdrop(p, "notice-hover") }
+            HoverPreview.on = false
+            Toast.pointer(inside: false)
+            check(Toast.leavesBySelf, "and goes by itself once the pointer leaves")
         } else { check(false, "the notice opens") }
         Toast.dismiss()
         await wait(0.3)
 
-        // A session that ends for real: the notice says so, with the app's icon and nothing to press.
+        // A session that ends: a macOS notification, never OpenDoro's own notice. (This check runs
+        // outside the app bundle, where macOS won't deliver one; `--notify-check` covers delivery.)
         let glow = c.settings.glowScreenEdgesOnCompletion, full = c.settings.fullscreenAtStartOfBreak
-        let auto = c.settings.durations.startBreakAutomatically, quotes = c.settings.showMotivationalQuotes
-        let notes = c.settings.allowNotifications
+        let auto = c.settings.durations.startBreakAutomatically, notes = c.settings.allowNotifications
         c.settings.glowScreenEdgesOnCompletion = false
         c.settings.fullscreenAtStartOfBreak = false
         c.settings.durations.startBreakAutomatically = false
         c.settings.allowNotifications = true
-        for (quote, name) in [(true, "notice-quote"), (false, "notice-plain")] {
-            c.settings.showMotivationalQuotes = quote
-            c.restartCycle()
-            c.start()
-            c.fastForward(c.plannedSeconds + 1)
-            c.reconcile()
-            await wait(0.8)
-            let n = Toast.last
-            check(n?.title == "Session completed." && n?.accent == .app && n?.actions.isEmpty == true,
-                  "a finished session's notice shows the app icon and what ended, with no buttons")
-            check(quote ? !(n?.message.isEmpty ?? true) : (n?.message.isEmpty ?? false),
-                  quote ? "with a quote when quotes are on" : "and nothing more when quotes are off")
-            await wait(0.5)
-            if let p = Toast.panel { saveBackdrop(p, name) }
-            if quote, Toast.panel != nil {
-                Toast.pointer(inside: true)
-                HoverPreview.on = true
-                await wait(0.5)
-                check(!Toast.leavesBySelf, "the notice stays while the pointer is over it")
-                if let p = Toast.panel { saveBackdrop(p, "\(name)-hover") }
-                HoverPreview.on = false
-                Toast.pointer(inside: false)
-                check(Toast.leavesBySelf, "and goes by itself once the pointer leaves")
-                wm.hideMainWindow()
-                Toast.openApp()
-                await wait(0.6)
-                check(Toast.panel == nil && (window?.isVisible ?? false) && MainRoute.shared.tab == .timer,
-                      "Open on the notice opens OpenDoro on the timer")
-                wm.hideMainWindow()
-            }
-            Toast.dismiss()
-            await wait(0.3)
-        }
+        c.restartCycle()
+        c.start()
+        c.fastForward(c.plannedSeconds + 1)
+        c.reconcile()
+        await wait(0.8)
+        check(c.records.last?.completed == true && Toast.panel == nil,
+              "a finished session shows no notice of OpenDoro's own (it's a macOS notification)")
         c.settings.glowScreenEdgesOnCompletion = glow
         c.settings.fullscreenAtStartOfBreak = full
         c.settings.durations.startBreakAutomatically = auto
-        c.settings.showMotivationalQuotes = quotes
         c.settings.allowNotifications = notes
         c.restartCycle()
     }

@@ -317,7 +317,8 @@ final class TimerController: ObservableObject {
         guard settings.allowNotifications else { return }
         // As in Flow: what ended and, if they're on, a quote. Nothing to press: the timer carries
         // on by itself, or waits in the menu bar for you.
-        Toast.show(.init(title: title, message: body, accent: .app, actions: []), sound: nil)
+        // A macOS notification, kept in Notification Center.
+        SystemNotifications.shared.post(title: title, body: body)
     }
 
     private func schedule(_ seconds: TimeInterval) {

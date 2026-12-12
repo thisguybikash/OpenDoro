@@ -180,11 +180,15 @@ enum AppLinks {
 struct NotificationsPage: View {
     @ObservedObject var c: TimerController
     @ObservedObject var nav: SettingsNav
+    @ObservedObject private var system = SystemNotifications.shared
 
     var body: some View {
         DetailPage(title: "Notifications", onBack: nav.back) {
             SettingsSection {
-                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", isOn: $c.settings.allowNotifications)
+                ToggleRow(title: "Notifications", description: "A notification when a session or break ends, kept in Notification Center.", isOn: $c.settings.allowNotifications)
+                if c.settings.allowNotifications, let note = systemNote {
+                    StandardRow(title: note.title, description: note.detail, value: note.button, icon: .bell) { note.run() }
+                }
                 ToggleRow(title: "Show Motivational Quotes", description: "A new quote in the notice after each session.",
                           isOn: $c.settings.showMotivationalQuotes)
                 ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends, in the colour of what comes next.",
@@ -195,6 +199,19 @@ struct NotificationsPage: View {
                 SelectionRow(title: "Break Complete", selection: soundBinding(\.breakCompleteSound), options: ["None"] + Sounds.names) { $0 }
                 SliderRow(title: "Volume", value: $c.settings.notificationsVolume)
             }
+        }
+    }
+
+    /// Where macOS stands on OpenDoro's notifications, when there's something to do about it.
+    private var systemNote: (title: String, detail: String, button: String, run: () -> Void)? {
+        switch system.status {
+        case .allowed, .unavailable: return nil
+        case .notDetermined:
+            return ("Allow in macOS", "macOS needs your permission before OpenDoro can show notifications.",
+                    "Allow…", { SystemNotifications.shared.requestPermission() })
+        case .denied:
+            return ("Turned off in System Settings", "OpenDoro can't show notifications until you turn them on there.",
+                    "Open", { SystemNotifications.shared.openSystemSettings() })
         }
     }
 

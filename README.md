@@ -46,6 +46,7 @@ swift run OpenDoro --self-test               # timer math, cycle order, streak r
 swift run OpenDoro --snapshot /tmp/od-snaps  # drives a real cycle and renders every screen
 swift run OpenDoro --data-dir /tmp/od-data --ui-check /tmp/od-ui   # opens the real window and clicks through it
 swift run OpenDoro --data-dir /tmp/od-empty --readme-shots docs/screenshots   # the README's screenshots, with sample data
+open -n -W --stdout /dev/stdout build/OpenDoro.app --args --data-dir /tmp/od-data --notify-check   # macOS notifications reach Notification Center
 ```
 
 ## Releasing
@@ -89,7 +90,7 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - All sessions: details, interruptions, edit, delete, add, and show incomplete sessions.
   - Export as CSV or text; reset.
 - **Screen edge glow:** the edges of every screen glow briefly when a session or break ends, in the colour of what comes next.
-- **Notifications:** a notice drawn like a macOS notification when a session or break ends (the app icon, what ended and a motivational quote, if on, with Open on hover), session and break sounds, volume, and a ticking metronome.
+- **Notifications:** a macOS notification when a session or break ends, kept in Notification Center (what ended and a motivational quote, if on, with an Open action), session and break sounds, volume, and a ticking metronome.
 - **Window:**
   - One small window that opens under the menu bar icon, like a menu, and fits its page. Drag it anywhere and it opens there next time.
   - The timer in large digits with a Play/Pause button, laid out like Flow's, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
