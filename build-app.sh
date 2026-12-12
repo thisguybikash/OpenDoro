@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 # Version shown in the app; the release workflow sets VERSION from the git tag (v2.1.0 -> 2.1.0).
 # Betas carry a suffix: 2.1.0-beta.1.
-VERSION="${VERSION:-2.1.0-beta.3}"
+VERSION="${VERSION:-2.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-2}"
 
 swift build -c release

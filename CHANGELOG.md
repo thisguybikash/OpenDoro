@@ -1,7 +1,115 @@
 # Changelog
 
-OpenDoro is in beta. Beta versions are numbered like `2.1.0-beta.1` and published as pre-releases.
-`./release.sh <version>` uses the matching section below as the release notes.
+Releases are numbered like `2.1.0`. Betas carry a suffix, like `2.1.0-beta.1`, and are published as
+pre-releases. `./release.sh <version>` uses the matching section below as the release notes.
+
+## 2.1.0 (12 December 2026)
+
+OpenDoro 2.1 is lighter, keyboard-first and at home in the menu bar. A session is just a tag and
+your durations: start it with a shortcut and get back to work. The window is a small one that opens
+under the menu bar icon like a menu, turns the break's colour during a break and shows the time in
+large, calm digits. It's drawn in Liquid Glass on macOS 26, answers the pointer like the system's
+own controls, and moves smoothly. Sessions and breaks end with real macOS notifications, kept in
+Notification Center. Everything since 2.0 is below; the betas' own notes follow.
+
+Your data is upgraded the first time 2.1 runs, after a backup is saved in a `Backup-…` folder in
+`~/Library/Application Support/OpenDoro/`. History, streaks, tags and a session in progress are kept.
+
+### Added
+- **A new window.** 380 points wide and as tall as its page (up to 600 points, then the page
+  scrolls), with no title bar, toolbar, tabs, minimise or zoom: a small × at the top left closes it.
+  - It opens from the menu bar icon like a menu, just under the icon; clicking the icon again closes
+    it. Drag it anywhere and it opens there from then on.
+  - **Keep Window on Top** (on): it stays over other apps, on every desktop and over full-screen
+    apps, until you press Esc, click × or click the icon. Off, it's an ordinary window.
+  - **The timer, laid out like Flow's:** the session's tag above the time (click it, or press T, to
+    pick another), the time in large digits that keep their width as they count (click it to change
+    the duration; its tooltip says when the session ends), the cycle as dots with a small bar that
+    fills during the session on now, and one soft round **Play/Pause** button.
+  - Two glass capsules at the top right: **Skip** and **Reset Cycle**, then **Statistics**,
+    **Settings** and **More** (How It Works, Keyboard Shortcuts, About OpenDoro, Quit). Statistics
+    and Settings open in the same window with a Back button.
+  - **During a break the window fills with the break's colour,** with white text and light glass.
+- **Reset Cycle (↺ or ⌘R):** ends the session in progress (saved as incomplete) and goes back to the
+  first session. It's off when there's nothing to reset and under Commitment Mode.
+- **Keyboard:** ⌘1 the timer, ⌘2 Statistics, ⌘, Settings, ⌘R reset, ⌘W close, Esc back or close.
+  On the timer, Space starts and pauses, T opens the tag menu, ← and → step through the cycle.
+  Tooltips name the shortcuts.
+- **Choose Tag** global shortcut (⌃⌥T): the tag menu opens from the menu bar icon, ready for the
+  arrow keys, typing a tag's name and Return, without opening the window. The icon's menu also shows
+  each item's shortcut, a Tag submenu and Reset Cycle.
+- **Real macOS notifications** when a session or break ends: macOS draws them, keeps them in
+  Notification Center until you clear them, follows Focus and Do Not Disturb, and lists OpenDoro in
+  System Settings → Notifications. The title says what ended, followed by a motivational quote if
+  quotes are on; an **Open** action, or a click, opens OpenDoro on the timer. macOS asks once for
+  permission, and Settings → Notifications says so if they're not allowed, with a button to fix it.
+- **Settings → Colours:**
+  - The colour of sessions, breaks and long breaks: ten swatches, the macOS accent colour, or any
+    colour. The session's colour is also the app's accent.
+  - Every colour is made lighter or darker where needed, keeping its hue, so it meets WCAG AA in
+    light and dark mode.
+  - The full-screen break's palette (matching the break, or Midnight, Forest, Ocean, Ember or
+    Graphite) and background (Waves, Gradient or Solid).
+  - The menu bar icon's colour: off, during breaks, or always. Reset to Defaults.
+- **Menu bar icon styles,** all drawn in one look: **Default**, the time on a soft capsule like
+  Flow's, filled with the break's colour during a break; **Ring and Time**, a progress ring that fills
+  anticlockwise from 12 o'clock with the time; **Circular**, the ring alone; **Classic**, the time
+  alone; **Solid**, the time in a rounded rectangle; and **Progress bar**. Two rounded bars show a
+  pause.
+- **About OpenDoro** is a page of its own: the icon, the version, GitHub and Report an Issue buttons,
+  the data folder and the licence.
+- **App icon:** a faceted violet glass hourglass on a charcoal tile, drawn in code
+  (`Resources/AppIcon/make-icon.swift`).
+- **Liquid Glass on macOS 26 and later:** glass buttons, capsules, switches, sliders and bars, with
+  pages scrolling under a soft edge. On macOS 14 and 15 the app keeps its earlier look.
+- **Hover and press states,** as macOS's own controls have: a round tint behind the header's
+  buttons, a capsule behind the tag, a faint tint on rows that open a page, deeper value pills, and
+  a × that brightens. Disabled buttons show none.
+- **Smooth motion,** with one set of curves and durations: pages fade in with a small slide from the
+  side they belong to while the window eases to the new height, Play morphs into Pause, Statistics'
+  bars grow and shrink, OpenDoro's own notices slide in from the screen's edge, and the full-screen
+  break fades in calmly. Opening and closing the window stays instant. **Reduce Motion** is
+  respected: nothing slides, resizes over time or pulses.
+- For development: `--data-dir <folder>` runs the app on another data folder; `--ui-check <folder>`
+  works the real window with clicks and keys and pictures it; `--readme-shots <folder>` takes the
+  README's screenshots with sample data; `--notify-check` confirms notifications reach Notification
+  Center.
+
+### Changed
+- **Settings, in Flow's layout:** Sessions (Session Duration, Break Duration, Cycle and the
+  auto-start switches), then App & Web Blocker and Manage Tags; General (Notifications, Launch,
+  Appearance, Ticking Sound and Sync to Calendar on their own pages, Commitment Mode, Keyboard
+  Shortcuts); About. Values are tinted pills that open a menu.
+- **Statistics and Settings are pages of the main window,** not windows of their own. The "Open
+  Statistics in Separate Window" setting and the Mini Window are gone (`opendoro://mini` opens the
+  window).
+- **A session is a tag and your durations.** Tags are a name and a colour; the durations, cycle and
+  auto-start settings are the ones in Settings. Picking a tag while a session runs keeps its time,
+  and changing a duration changes the session in progress.
+- **"Flow" is now "Session"** and **"Short Break" is now "Break"** everywhere: the timer, the menu
+  bar, notifications, Statistics, exports, Calendar, Settings and the script dictionary. Scripts get
+  "session" back from `getPhase` and `getTimerStatus`; "flow" is still accepted as input.
+- **Violet** is the default colour, taken from the icon, with orchid breaks.
+- **Icons are SF Symbols** throughout, at the system's weights and sizes.
+- **The screen edges glow in the colour of what comes next:** the break's as a break begins, the
+  session's as it ends.
+- Notices about blocking (a blocked app, a browser to allow) are drawn like macOS notifications, sit
+  above the full-screen break, and stay while the pointer is over them.
+- Global shortcuts and Hide Window When Timer Starts are on for new installs; an upgrade keeps your
+  settings. Keep Window on Top is turned on once on upgrade, as the window works differently now.
+- Calendar events and exports show the session's tag, or "Session".
+- Building needs the macOS 26 SDK (Xcode 26 or its command line tools, or later).
+
+### Fixed
+- The full-screen break's buttons work on the first click, even when the break starts while you're
+  working in another app.
+- The break's colour no longer flashes across the screen after a break has ended.
+- A session or break that ran out while the Mac slept or OpenDoro wasn't running ends quietly,
+  without a glow or sound when you come back.
+- Right after Start or resume, the timer no longer shows one second too many (for example 25:01).
+- At launch the window no longer opens in the bottom-left corner instead of under the menu bar icon.
+- A number still being typed in a duration field is no longer lost on Back, on closing the window, or
+  on Start.
 
 ## 2.1.0-beta.3 (12 December 2026)
 
