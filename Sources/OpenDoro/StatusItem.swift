@@ -72,7 +72,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         tag.submenu = SessionMenu.menu(c)
         m.addItem(.separator())
         add("Show Window", hotkey: .toggleWindow) { WindowManager.shared.showMainWindow() }
-        add("Mini Window") { WindowManager.shared.showMiniWindow() }
         add("Statistics") { WindowManager.shared.showStatistics() }
         add("Settings…", ",") { WindowManager.shared.showSettings() }
         m.addItem(.separator())

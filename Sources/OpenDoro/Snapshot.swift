@@ -19,7 +19,7 @@ enum Snapshot {
         func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 
         let c = TimerController.shared
-        let mainSize = NSSize(width: 460, height: 600)   // the main window's starting size
+        let mainSize = NSSize(width: 380, height: 420)   // the main window on the timer
         c.secondsPerMinute = 3
         c.settings.sessionCompleteSound = "None"
         c.settings.breakCompleteSound = "None"
@@ -133,10 +133,10 @@ enum Snapshot {
         c.settings.colors.breakScreen = .forest
         render(FullscreenBreakView(c: c), "36-fullscreen-forest", out, size: NSSize(width: 960, height: 600))
         SettingsNav.shared.path = [.colors]
-        render(SettingsView(c: c), "37-colours", out, size: NSSize(width: 480, height: 1060))
+        render(SettingsView(c: c), "37-colours", out, size: NSSize(width: 380, height: 1060))
         c.settings.colors = PhaseColors()
         check(Theme.palette(.focus).fillLight == RGB(hex: 0x7C3AED), "Reset to Defaults brings the violet back")
-        render(SettingsView(c: c), "38-colours-default", out, size: NSSize(width: 480, height: 1060))
+        render(SettingsView(c: c), "38-colours-default", out, size: NSSize(width: 380, height: 1060))
         SettingsNav.shared.path = []
         c.restartCycle()
 
@@ -147,20 +147,22 @@ enum Snapshot {
         c.settings.blockedAppBundleIDs = ["com.apple.MobileSMS", "com.apple.Music"]
         c.settings.enableAppBlocking = true
         c.selectTag(nil)
-        let size = NSSize(width: 480, height: 900)
+        let size = NSSize(width: 380, height: 900)
         let nav = SettingsNav.shared
         nav.path = []; render(SettingsView(c: c), "06-settings", out, size: size)
-        nav.path = [.general]; render(SettingsView(c: c), "07-settings-general", out, size: NSSize(width: 480, height: 1280))
-        nav.path = [.blocker]; render(BlockerPage(c: c, nav: nav), "08-blocker-apps", out, size: NSSize(width: 480, height: 520))
+        nav.path = [.appearance]; render(SettingsView(c: c), "07-settings-appearance", out, size: NSSize(width: 380, height: 760))
+        nav.path = [.notifications]; render(SettingsView(c: c), "07b-settings-notifications", out, size: NSSize(width: 380, height: 460))
+        nav.path = [.about]; render(SettingsView(c: c), "07c-about", out, size: NSSize(width: 380, height: 720))
+        nav.path = [.blocker]; render(BlockerPage(c: c, nav: nav), "08-blocker-apps", out, size: NSSize(width: 380, height: 520))
         render(BlockerPage(c: c, nav: nav, initialTab: "Web"), "09-blocker-web", out, size: size)
-        nav.path = [.tags]; render(SettingsView(c: c), "10-tags", out, size: NSSize(width: 480, height: 420))
-        nav.path = [.tagEdit(c.tags[0].id)]; render(SettingsView(c: c), "11-tag-edit", out, size: NSSize(width: 480, height: 420))
-        nav.path = [.shortcuts]; render(SettingsView(c: c), "12-shortcuts", out, size: NSSize(width: 480, height: 560))
-        nav.path = [.customDurations]; render(SettingsView(c: c), "13-custom-durations", out, size: NSSize(width: 480, height: 360))
+        nav.path = [.tags]; render(SettingsView(c: c), "10-tags", out, size: NSSize(width: 380, height: 420))
+        nav.path = [.tagEdit(c.tags[0].id)]; render(SettingsView(c: c), "11-tag-edit", out, size: NSSize(width: 380, height: 420))
+        nav.path = [.shortcuts]; render(SettingsView(c: c), "12-shortcuts", out, size: NSSize(width: 380, height: 560))
+        nav.path = [.customDurations]; render(SettingsView(c: c), "13-custom-durations", out, size: NSSize(width: 380, height: 360))
         nav.path = []
 
-        nav.path = [.howItWorks]; render(SettingsView(c: c), "25-how-it-works", out, size: NSSize(width: 480, height: 460))
-        nav.path = [.automation]; render(SettingsView(c: c), "26-automation", out, size: NSSize(width: 480, height: 600))
+        nav.path = [.howItWorks]; render(SettingsView(c: c), "25-how-it-works", out, size: NSSize(width: 380, height: 460))
+        nav.path = [.automation]; render(SettingsView(c: c), "26-automation", out, size: NSSize(width: 380, height: 600))
         // The other two tabs of the main window.
         let statsTab = MainRoute(); statsTab.tab = .statistics
         render(MainView(c: c, route: statsTab), "27-tab-statistics", out, size: mainSize)
@@ -179,8 +181,7 @@ enum Snapshot {
                                           plannedSeconds: 1500, focusedSeconds: 1500, completed: true))
             }
         }
-        render(StatisticsView(c: c), "14-statistics", out, size: NSSize(width: 460, height: 1000))
-        render(MiniView(c: c), "15-mini", out)
+        render(StatisticsView(c: c), "14-statistics", out, size: NSSize(width: 380, height: 1000))
         renderPills(out)
         render(GlowView(color: Color(nsColor: Theme.glowNS(for: .focus))).background(Color(white: 0.92)), "17-glow", out, size: NSSize(width: 900, height: 560))
         check(c.settings.menuBarIconStyle == .pill && c.settings.glowScreenEdgesOnCompletion, "pill timer and glow are on by default")

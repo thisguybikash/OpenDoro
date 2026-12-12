@@ -31,7 +31,7 @@ struct BlockerPage: View {
             SettingsSection(footer: "Apps on the list are hidden whenever they come forward during a running session — not during a break or while the timer is stopped.") {
                 ToggleRow(title: "Block Apps", icon: .apps, isOn: $c.settings.enableAppBlocking)
             }
-            SettingsSection(title: "Block List") {
+            SettingsSection(title: "Block list") {
                 ForEach(c.settings.blockedAppBundleIDs, id: \.self) { id in
                     HStack(spacing: 10) {
                         Image(nsImage: appIcon(id)).resizable().frame(width: 22, height: 22)
@@ -212,7 +212,7 @@ struct ShortcutsPage: View {
 
     var body: some View {
         DetailPage(title: "Keyboard Shortcuts", onBack: nav.back) {
-            SettingsSection(title: "Global Shortcuts", footer: "Global shortcuts work no matter which app is in front, so you can start a session and get on with your work without opening OpenDoro. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
+            SettingsSection(title: "Global shortcuts", footer: "Global shortcuts work no matter which app is in front, so you can start a session and get on with your work without opening OpenDoro. Click a shortcut, then press the new key combination (it must include ⌘, ⌥ or ⌃).") {
                 ToggleRow(title: "Enable Global Hotkeys", icon: .command, isOn: $c.settings.enableGlobalHotkeys)
                 ForEach(HotkeyAction.allCases) { a in
                     HStack {
@@ -226,13 +226,14 @@ struct ShortcutsPage: View {
                     .opacity(c.settings.enableGlobalHotkeys ? 1 : 0.5)
                 }
             }
-            SettingsSection(title: "In the Window", footer: "These work while the OpenDoro window is in front. Space, T and the arrows work on the Timer tab.") {
+            SettingsSection(title: "In the window", footer: "These work while the OpenDoro window is in front. Space, T and the arrows work on the timer.") {
                 keyRow("Start or stop timer", "Space")
                 keyRow("Choose tag", "T")
                 keyRow("Previous or next session", "← →")
                 keyRow("Reset cycle", "⌘ R")
-                keyRow("Timer, Statistics, Settings", "⌘ 1–3")
-                keyRow("Open settings", "⌘ ,")
+                keyRow("Timer", "⌘ 1")
+                keyRow("Statistics", "⌘ 2")
+                keyRow("Settings", "⌘ ,")
                 keyRow("Go back, or close window", "Esc")
                 keyRow("Close window", "⌘ W")
             }

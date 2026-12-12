@@ -84,16 +84,17 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - Export as CSV or text; reset.
 - **Screen edge glow:** the edges of every screen glow briefly when a session or break ends.
 - **Notifications:** session and break sounds, volume, motivational quotes, and a ticking metronome.
-- **Windows:**
-  - One main window with Timer, Statistics and Settings tabs in its toolbar (⌘1–3), plus a mini window and a fullscreen break.
-  - The timer is a ring that empties as time runs out, with the time it ends.
-  - Keep on top, and hide the window when the timer starts (on by default).
+- **Window:**
+  - One small window that opens under the menu bar icon, like a menu, and fits its page. Drag it anywhere and it opens there next time.
+  - The timer in big, bold digits, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
+  - Keep on top (on by default: it stays over other apps until you close it), and hide the window when the timer starts (on by default).
+  - A full-screen break with a waves, gradient or solid background.
 - **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
 - **Launch:** at login, show the window, reset the cycle, start the timer.
 - **Calendar sync:** completed sessions are added to a calendar you choose.
 - **Shortcuts:**
   - Global, recordable: start/stop ⌃⌥P, skip ⌃⌥S, reset cycle ⌃⌥R, choose tag ⌃⌥T, show/hide window ⌃⌥F.
-  - In the window: Space, T, ← →, ⌘R, ⌘1–3, ⌘,, Esc and ⌘W.
+  - In the window: Space, T, ← →, ⌘R, ⌘1 (timer), ⌘2 (Statistics), ⌘,, Esc and ⌘W.
 - **Automation:** an AppleScript dictionary (`start`, `stop`, `skip`, `reset`, `getTimerStatus`, `setTag "Work"`, `setDuration 50 for "session"`, …) and `opendoro://` URLs (`start`, `toggle`, `tag?name=Work`, …).
 
 Not included, because these need Apple developer signing or other platforms: iCloud Timer Sync, Apple Health, Widgets and Live Activity.

@@ -86,12 +86,26 @@ enum BreakScreenPalette: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// What fills the full-screen break behind the time. New styles (animated ones, say) are added
+/// here and drawn in `BreakBackgroundView`; a style saved by a newer version reads as Waves.
+enum BreakBackground: String, Codable, CaseIterable, Identifiable {
+    /// The gradient with soft waves rising from the bottom (the look of earlier versions).
+    case waves
+    /// The gradient alone.
+    case gradient
+    /// One flat colour: the window's break colour, or the palette's deeper tone.
+    case solid
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
 /// The colours chosen for each phase and for the full-screen break.
 struct PhaseColors: Codable, Equatable {
     var session: ColorChoice = .swatch(.violet)
     var shortBreak: ColorChoice = .swatch(.orchid)
     var longBreak: ColorChoice = .swatch(.orchid)
     var breakScreen: BreakScreenPalette = .matchBreak
+    var breakBackground: BreakBackground = .waves
 
     subscript(p: Phase) -> ColorChoice {
         get {
@@ -119,6 +133,7 @@ struct PhaseColors: Codable, Equatable {
         shortBreak = (try? c.decodeIfPresent(ColorChoice.self, forKey: .shortBreak)) ?? d.shortBreak
         longBreak = (try? c.decodeIfPresent(ColorChoice.self, forKey: .longBreak)) ?? d.longBreak
         breakScreen = (try? c.decodeIfPresent(BreakScreenPalette.self, forKey: .breakScreen)) ?? d.breakScreen
+        breakBackground = (try? c.decodeIfPresent(BreakBackground.self, forKey: .breakBackground)) ?? d.breakBackground
     }
 }
 
@@ -310,6 +325,10 @@ enum Theme {
         return matchGradient(for: colors[p.isBreak ? p : .shortBreak])
     }
 
+    /// The Solid background's one colour: the break's fill, as in the main window during a break, or
+    /// the fixed palette's deeper tone. Nil means the break's fill, which follows the appearance.
+    static func breakScreenSolid(for p: Phase) -> RGB? { colors.breakScreen.fixed?.bottom }
+
     /// Match Break's gradient for a colour. The default orchid keeps the hand-picked deep indigo to
     /// violet of earlier versions (white text 17.6:1 and 8.7:1).
     static func matchGradient(for choice: ColorChoice) -> (top: RGB, bottom: RGB) {
@@ -374,6 +393,21 @@ extension EngineSelfTest {
             if RGB.contrast(white, g.bottom) < 4.5 || RGB.contrast(white, g.top) < 4.5 { check(false, "\(s.title) break screen") }
         }
         Theme.colors = saved
+
+        // The full-screen break's background style, and the window on top.
+        func decode<T: Decodable>(_ t: T.Type, _ json: String) -> T? { try? JSONDecoder().decode(t, from: Data(json.utf8)) }
+        check(decode(PhaseColors.self, #"{"session":"teal"}"#)?.breakBackground == .waves, "colours saved before Background read as Waves")
+        check(decode(PhaseColors.self, #"{"breakBackground":"aurora"}"#)?.breakBackground == .waves, "an unknown background style reads as Waves")
+        var solid = PhaseColors(); solid.breakBackground = .solid
+        check((try? JSONEncoder().encode(solid)).flatMap { decode(PhaseColors.self, String(decoding: $0, as: UTF8.self)) }?.breakBackground == .solid,
+              "the Solid background round-trips")
+        for p in BreakScreenPalette.allCases {
+            if let c = p.fixed?.bottom, RGB.contrast(white, c) < 4.5 { check(false, "\(p.title) solid break screen") }
+        }
+        check(decode(AppSettings.self, #"{"schemaVersion":4,"keepWindowOnTop":false}"#)?.keepWindowOnTop == true,
+              "the new window starts out on top, once")
+        check(decode(AppSettings.self, #"{"schemaVersion":4,"keepWindowOnTop":false,"windowOnTopMigrated":true}"#)?.keepWindowOnTop == false,
+              "Keep Window on Top off stays off")
     }
 
     private static func hue(_ c: RGB) -> Double {

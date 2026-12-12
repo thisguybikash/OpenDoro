@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Shared, so the Statistics tab keeps its period, filters and page while you use other tabs.
+/// Shared, so Statistics keeps its period and filters while you use the timer and Settings.
 @MainActor
 final class StatsState: ObservableObject {
     static let shared = StatsState()
@@ -61,8 +61,10 @@ struct StatisticsView: View {
         let total = inRange.count
         let minutes = inRange.reduce(0) { $0 + $1.focusedSeconds } / 60
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        return DetailPage(title: "Statistics", onBack: { MainRoute.shared.go(.timer) }, trailing: {
+            Button { s.anchor = Date() } label: { Text("Today").font(.system(size: 12, weight: .medium)) }
+                .glassLinkButtonStyle()
+        }) {
                 Picker("", selection: $s.period) {
                     ForEach(StatPeriod.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -114,24 +116,7 @@ struct StatisticsView: View {
                     StandardRow(title: "Export as Text…", icon: .fileText, chevron: false) { export(csv: false) }
                     StandardRow(title: "Reset Statistics", chevron: false, role: .destructive) { s.confirmReset = true }
                 }
-            }
-            .padding(16)
         }
-        .glassBar(.top) { header }
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    private var header: some View {
-        ZStack {
-            Text("Statistics").font(.system(size: 13, weight: .semibold))
-            HStack {
-                Spacer()
-                Button { s.anchor = Date() } label: { Text("Today").font(.system(size: 12, weight: .medium)) }
-                    .glassLinkButtonStyle()
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 40)
     }
 
     private func chart(_ buckets: [ChartBucket]) -> some View {

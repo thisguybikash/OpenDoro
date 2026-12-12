@@ -13,10 +13,10 @@ struct SettingsSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
-                Text(title.uppercased())
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 12)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.leading, 4)
+                    .padding(.bottom, 2)
             }
             VStack(spacing: 0) {
                 _VariadicView.Tree(DividedLayout()) { content }
@@ -76,6 +76,7 @@ struct RowLabel: View {
 /// Tappable row with an optional trailing value and a chevron.
 struct StandardRow: View {
     let title: String
+    var description: String?
     var value: String?
     var icon: Icon?
     var chevron = true
@@ -85,7 +86,7 @@ struct StandardRow: View {
     var body: some View {
         Button(role: role, action: action) {
             HStack {
-                RowLabel(title: title, icon: icon)
+                RowLabel(title: title, description: description, icon: icon)
                     .foregroundStyle(role == .destructive ? Color.red : Color.primary)
                 Spacer()
                 if let value { Text(value).foregroundStyle(.secondary).font(.system(size: 13)) }
@@ -117,27 +118,66 @@ struct ToggleRow: View {
     }
 }
 
+/// A row whose value is a tinted pill that opens a menu, as in Flow: no pop-up arrows.
+struct PillMenuRow<Items: View>: View {
+    let title: String
+    var description: String?
+    var icon: Icon?
+    let value: String
+    @ViewBuilder var items: Items
+
+    var body: some View {
+        HStack {
+            RowLabel(title: title, description: description, icon: icon)
+            Spacer(minLength: 12)
+            Menu { items } label: { ValuePill(text: value) }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 40)
+    }
+}
+
+/// A setting's value in a capsule tinted with the session colour.
+struct ValuePill: View {
+    let text: String
+    var dot: Color?? = nil
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let dot { TagDot(color: dot, size: 8) }
+            Text(text)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(Theme.accentText)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Theme.accent.opacity(0.14)))
+        .contentShape(Capsule())
+    }
+}
+
+/// Picks one of a list, shown as a pill with a menu. The menu ticks the current choice.
 struct SelectionRow<T: Hashable>: View {
     let title: String
+    var description: String?
     var icon: Icon?
     @Binding var selection: T
     let options: [T]
     let label: (T) -> String
 
     var body: some View {
-        HStack {
-            RowLabel(title: title, icon: icon)
-            Spacer()
+        PillMenuRow(title: title, description: description, icon: icon, value: label(selection)) {
             Picker("", selection: $selection) {
                 ForEach(options, id: \.self) { Text(label($0)).tag($0) }
             }
+            .pickerStyle(.inline)
             .labelsHidden()
-            .pickerStyle(.menu)
-            .tint(Theme.accentText)   // the menu shows its value in the tint, so it needs text contrast
-            .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
     }
 }
 
@@ -190,42 +230,66 @@ struct SliderRow: View {
     }
 }
 
-/// Page with a back header, used for every settings detail screen.
-struct DetailPage<Content: View>: View {
+/// A page of the main window: Back and the title at the top left, the page below, which scrolls
+/// once the window is as tall as it gets. Used for Statistics, Settings and their pages.
+struct DetailPage<Content: View, Trailing: View>: View {
     let title: String
     var onBack: (() -> Void)?
-    @ViewBuilder var content: Content
+    var trailing: Trailing
+    var content: Content
+
+    static var headerHeight: CGFloat { 56 }
+
+    init(title: String, onBack: (() -> Void)? = nil, @ViewBuilder trailing: () -> Trailing,
+         @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.onBack = onBack
+        self.trailing = trailing()
+        self.content = content()
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) { content }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .reportsPageHeight(extra: Self.headerHeight)
         }
         .glassBar(.top) { header }
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    /// The title, with Back at the left: a round glass button on macOS 26, "‹ Back" before.
+    /// Back, a round glass button on macOS 26 ("‹ Back" before), then the title.
     private var header: some View {
-        ZStack {
-            Text(title).font(.system(size: 13, weight: .semibold))
-            HStack {
-                if let onBack {
-                    Button {
-                        // A typed number is saved when its field stops editing, so stop first.
-                        NSApp.keyWindow?.makeFirstResponder(nil)
-                        onBack()
-                    } label: { BackLabel() }
-                    .glassIconButtonStyle()
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help("Back")
-                }
-                Spacer()
+        HStack(spacing: 10) {
+            if let onBack {
+                Button {
+                    // A typed number is saved when its field stops editing, so stop first.
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    onBack()
+                } label: { BackLabel() }
+                .glassIconButtonStyle()
+                .controlSize(.large)
+                .keyboardShortcut("[", modifiers: .command)
+                .help("Back (Esc)")
             }
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
+            trailing
         }
-        .padding(.horizontal, 16)
-        .frame(height: 40)
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .frame(height: Self.headerHeight)
+    }
+}
+
+extension DetailPage where Trailing == EmptyView {
+    init(title: String, onBack: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, onBack: onBack, trailing: { EmptyView() }, content: content)
     }
 }
 
@@ -255,24 +319,26 @@ struct TagDot: View {
     }
 }
 
-/// Picks a tag, or none. Each menu item shows the tag's colour.
+/// Picks a tag, or none: a pill with the tag's colour, and a menu of the tags.
 struct TagPickerRow: View {
     var title = "Tag"
     let tags: [Tag]
     @Binding var selection: UUID?
 
     var body: some View {
+        let current = tags.first { $0.id == selection }
         HStack {
             Text(title).font(.system(size: 13))
             Spacer()
-            Picker("", selection: $selection) {
-                label(nil).tag(UUID?.none)
-                ForEach(tags) { t in label(t).tag(Optional(t.id)) }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .tint(Theme.accentText)   // the menu shows its value in the tint, so it needs text contrast
-            .fixedSize()
+            Menu {
+                Picker("", selection: $selection) {
+                    label(nil).tag(UUID?.none)
+                    ForEach(tags) { t in label(t).tag(Optional(t.id)) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: { ValuePill(text: current?.title ?? "No Tag", dot: .some(current?.color)) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 40)
@@ -310,20 +376,5 @@ struct MinutesRow: View {
 
     private var clamped: Binding<Int> {
         Binding(get: { minutes }, set: { minutes = min(range.upperBound, max(range.lowerBound, $0)) })
-    }
-}
-
-/// The durations of a session setup, shared by New Session and the preset editor.
-struct DurationRows: View {
-    @Binding var durations: DurationConfig
-
-    var body: some View {
-        MinutesRow(title: "Session", minutes: $durations.focusMinutes)
-        MinutesRow(title: "Short Break", minutes: $durations.shortBreakMinutes)
-        MinutesRow(title: "Long Break", minutes: $durations.longBreakMinutes)
-        MinutesRow(title: "Cycle", minutes: $durations.cycle, range: 1...10,
-                   unit: durations.cycle == 1 ? "session" : "sessions")
-        ToggleRow(title: "Start Breaks Automatically", isOn: $durations.startBreakAutomatically)
-        ToggleRow(title: "Start Sessions Automatically", isOn: $durations.startSessionsAutomatically)
     }
 }

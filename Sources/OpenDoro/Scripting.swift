@@ -75,7 +75,7 @@ enum Automation {
         case "reset": c.restartCycle()
         case "show": WindowManager.shared.showMainWindow()
         case "hide": WindowManager.shared.hideMainWindow()
-        case "mini": WindowManager.shared.showMiniWindow()
+        case "mini": WindowManager.shared.showMainWindow()   // the Mini Window is gone; the main window is small now
         case "statistics": WindowManager.shared.showStatistics()
         case "settings": WindowManager.shared.showSettings()
         case "tag": setTag(c, q["name"])

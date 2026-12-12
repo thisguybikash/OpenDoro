@@ -115,7 +115,9 @@ struct AppSettings: Codable, Equatable {
     var fullscreenAtStartOfBreak = false
     /// On for new installs: start the timer and get back to work.
     var hideWindowOnTimerStart = true
-    var keepWindowOnTop = false
+    /// On for new installs and on upgrade to 2.1: the window stays open until you close it.
+    var keepWindowOnTop = true
+    var windowOnTopMigrated = true
     // Menu bar
     var menuBarIconStyle: MenuBarIconStyle = .pill
     var menuBarPillMigrated = true
@@ -168,7 +170,11 @@ struct AppSettings: Codable, Equatable {
         appearance = v(.appearance, d.appearance)
         fullscreenAtStartOfBreak = v(.fullscreenAtStartOfBreak, d.fullscreenAtStartOfBreak)
         hideWindowOnTimerStart = v(.hideWindowOnTimerStart, d.hideWindowOnTimerStart)
-        keepWindowOnTop = v(.keepWindowOnTop, d.keepWindowOnTop)
+        // Before the 2.1 window the switch only raised the window and was off by default. The window
+        // is now a small one that opens from the menu bar and stays until you close it: on, once.
+        windowOnTopMigrated = v(.windowOnTopMigrated, false)
+        keepWindowOnTop = windowOnTopMigrated ? v(.keepWindowOnTop, d.keepWindowOnTop) : true
+        windowOnTopMigrated = true
         menuBarIconStyle = v(.menuBarIconStyle, d.menuBarIconStyle)
         // One-time switch to the new pill timer for settings saved before it existed.
         menuBarPillMigrated = v(.menuBarPillMigrated, false)

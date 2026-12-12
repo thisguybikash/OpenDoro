@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case general, customDurations, colors, tags, tagEdit(UUID), blocker, calendar, shortcuts, howItWorks,
-         automation, about
+    case customDurations, notifications, launch, appearance, ticking, colors, tags, tagEdit(UUID), blocker,
+         calendar, shortcuts, howItWorks, automation, about
 }
 
 @MainActor
@@ -23,8 +23,11 @@ struct SettingsView: View {
         Group {
             switch nav.path.last {
             case nil: SettingsRoot(c: c, nav: nav)
-            case .general: GeneralSettings(c: c, nav: nav)
             case .customDurations: CustomDurationsPage(c: c, nav: nav)
+            case .notifications: NotificationsPage(c: c, nav: nav)
+            case .launch: LaunchPage(c: c, nav: nav)
+            case .appearance: AppearancePage(c: c, nav: nav)
+            case .ticking: TickingPage(c: c, nav: nav)
             case .colors: ColorsPage(c: c, nav: nav)
             case .tags: TagsPage(c: c, nav: nav)
             case .tagEdit(let id): TagEditPage(c: c, nav: nav, tagID: id)
@@ -37,7 +40,6 @@ struct SettingsView: View {
             }
         }
         .tint(Theme.accent)
-        .frame(minWidth: 440, minHeight: 460)
     }
 }
 
@@ -62,51 +64,48 @@ struct AppIconView: View {
     }
 }
 
+/// Settings, in Flow's layout: the session settings first, then what shapes your focus, then the
+/// app's own settings, each opening its page, and About.
 struct SettingsRoot: View {
     @ObservedObject var c: TimerController
     @ObservedObject var nav: SettingsNav
 
     var body: some View {
-        DetailPage(title: "Settings") {
-            HStack(spacing: 12) {
-                AppIconView(tile: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("OpenDoro").font(.system(size: 15, weight: .semibold))
-                    Text("No account, no subscription, no telemetry.").font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 4)
-
+        DetailPage(title: "Settings", onBack: { MainRoute.shared.go(.timer) }) {
             SettingsSection(title: "Sessions") {
-                durationRow("Session Duration", .focus, icon: .target)
-                durationRow("Short Break", .shortBreak, icon: .coffee)
-                durationRow("Long Break", .longBreak, icon: .sofa)
-                StandardRow(title: "Custom Durations", value: nil, icon: .sliders) { nav.push(.customDurations) }
-                SelectionRow(title: "Cycle", icon: .cycle,
-                             selection: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }),
-                             options: Array(1...10)) { "\($0) \($0 == 1 ? "Session" : "Sessions")" }
-                ToggleRow(title: "Start Breaks Automatically", icon: .playCircle, isOn: autoBinding(\.startBreakAutomatically))
-                ToggleRow(title: "Start Sessions Automatically", icon: .next, isOn: autoBinding(\.startSessionsAutomatically))
+                sessionDuration
+                breakDuration
+                SelectionRow(title: "Cycle", selection: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }),
+                             options: Array(1...10)) { "\($0) \($0 == 1 ? "session" : "sessions")" }
+                ToggleRow(title: "Start Breaks Automatically", isOn: autoBinding(\.startBreakAutomatically))
+                ToggleRow(title: "Start Sessions Automatically", isOn: autoBinding(\.startSessionsAutomatically))
             }
 
-            SettingsSection(title: "Focus") {
-                StandardRow(title: "Tags", value: "\(c.tags.count)", icon: .tag) { nav.push(.tags) }
+            SettingsSection {
                 StandardRow(title: "App & Web Blocker", value: blockerSummary, icon: .shield) { nav.push(.blocker) }
-                ToggleRow(title: "Commitment Mode", description: "When enabled, you can't stop, skip or restart a running session.",
-                          icon: .lock, isOn: $c.settings.enableCommitmentMode)
-                StandardRow(title: "Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", icon: .calendar) { nav.push(.calendar) }
+                StandardRow(title: "Manage Tags", value: "\(c.tags.count)", icon: .tag) { nav.push(.tags) }
             }
 
-            SettingsSection(title: "Settings") {
-                StandardRow(title: "General", icon: .settings) { nav.push(.general) }
+            SettingsSection(title: "General") {
+                StandardRow(title: "Notifications", value: c.settings.allowNotifications ? "On" : "Off", icon: .bell) { nav.push(.notifications) }
+                StandardRow(title: "Launch", icon: .power) { nav.push(.launch) }
+                StandardRow(title: "Appearance", value: c.settings.appearance.title, icon: .sun) { nav.push(.appearance) }
+                StandardRow(title: "Ticking Sound", value: c.settings.enableTickingSound ? "On" : "Off", icon: .clock) { nav.push(.ticking) }
+                StandardRow(title: "Sync to Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", icon: .calendar) { nav.push(.calendar) }
+                ToggleRow(title: "Commitment Mode", description: "You can't stop, skip or reset a running session.",
+                          icon: .lock, isOn: $c.settings.enableCommitmentMode)
                 StandardRow(title: "Keyboard Shortcuts", value: c.settings.enableGlobalHotkeys ? "On" : "Off", icon: .keyboard) { nav.push(.shortcuts) }
-                StandardRow(title: "Colours", icon: .palette) { nav.push(.colors) }
             }
 
             SettingsSection(title: "About") {
+                StandardRow(title: "About OpenDoro", icon: .info) { nav.push(.about) }
                 StandardRow(title: "How It Works", icon: .help) { nav.push(.howItWorks) }
                 StandardRow(title: "Automation", icon: .terminal) { nav.push(.automation) }
-                StandardRow(title: "About OpenDoro", icon: .info) { nav.push(.about) }
+                StandardRow(title: "Feedback & Support", value: "GitHub", icon: .globe, chevron: false) { NSWorkspace.shared.open(AppLinks.issues) }
+            }
+
+            SettingsSection {
+                StandardRow(title: "Quit OpenDoro", chevron: false, role: .destructive) { NSApp.terminate(nil) }
             }
 
             if let err = c.lastError {
@@ -122,13 +121,41 @@ struct SettingsRoot: View {
         return [a > 0 ? "\(a) apps" : nil, w > 0 ? "\(w) sites" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private func durationRow(_ title: String, _ p: Phase, icon: Icon) -> some View {
+    private func options(_ p: Phase) -> [Int] {
         let current = c.durations.minutes(for: p)
-        var options = DurationConfig.presetMinutes[p] ?? []
-        if !options.contains(current) { options.append(current); options.sort() }
-        return SelectionRow(title: title, icon: icon,
-                            selection: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }),
-                            options: options) { "\($0) min" }
+        var o = DurationConfig.presetMinutes[p] ?? []
+        if !o.contains(current) { o.append(current); o.sort() }
+        return o
+    }
+
+    private func minutes(_ p: Phase) -> Binding<Int> {
+        Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) })
+    }
+
+    private func picker(_ p: Phase) -> some View {
+        Picker("", selection: minutes(p)) {
+            ForEach(options(p), id: \.self) { Text("\($0) min").tag($0) }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    private var sessionDuration: some View {
+        PillMenuRow(title: "Session Duration", value: "\(c.durations.focusMinutes) min") {
+            picker(.focus)
+            Divider()
+            Button("Custom…") { nav.push(.customDurations) }
+        }
+    }
+
+    /// Both breaks in one pill, short then long: "5, 30 min".
+    private var breakDuration: some View {
+        PillMenuRow(title: "Break Duration", value: "\(c.durations.shortBreakMinutes), \(c.durations.longBreakMinutes) min") {
+            Section("Short Break") { picker(.shortBreak) }
+            Section("Long Break") { picker(.longBreak) }
+            Divider()
+            Button("Custom…") { nav.push(.customDurations) }
+        }
     }
 
     private func autoBinding(_ kp: WritableKeyPath<DurationConfig, Bool>) -> Binding<Bool> {
@@ -136,53 +163,32 @@ struct SettingsRoot: View {
     }
 }
 
-// MARK: - General
+/// OpenDoro's pages on GitHub.
+enum AppLinks {
+    static let repository = URL(string: "https://github.com/thisguybikash/opendoro")!
+    static let issues = URL(string: "https://github.com/thisguybikash/opendoro/issues")!
+    static let license = URL(string: "https://github.com/thisguybikash/opendoro/blob/main/LICENSE")!
+}
 
-struct GeneralSettings: View {
+// MARK: - General pages
+
+struct NotificationsPage: View {
     @ObservedObject var c: TimerController
     @ObservedObject var nav: SettingsNav
 
     var body: some View {
-        DetailPage(title: "General", onBack: nav.back) {
-            SettingsSection(title: "Launch") {
-                ToggleRow(title: "Launch at Login", icon: .power, isOn: $c.settings.launchAtLogin)
-                ToggleRow(title: "Show Window at Launch", icon: .appWindow, isOn: $c.settings.showWindowAtLaunch)
-                ToggleRow(title: "Reset Cycle at Launch", icon: .reset, isOn: $c.settings.resetCycleAtLaunch)
-                ToggleRow(title: "Start Timer at Launch", icon: .play, isOn: $c.settings.startTimerAtLaunch)
-            }
-
-            SettingsSection(title: "Appearance") {
-                SelectionRow(title: "Appearance", icon: .sun, selection: $c.settings.appearance,
-                             options: AppearanceMode.allCases) { $0.title }
-                ToggleRow(title: "Fullscreen at Start of Break", icon: .fullScreen, isOn: $c.settings.fullscreenAtStartOfBreak)
-                ToggleRow(title: "Hide Window When Timer Starts", icon: .eyeOff, isOn: $c.settings.hideWindowOnTimerStart)
-                ToggleRow(title: "Keep Window on Top", icon: .pin, isOn: $c.settings.keepWindowOnTop)
-            }
-
-            SettingsSection(title: "Menu Bar",
-                            footer: "OpenDoro is a menu bar app without a Dock icon. If you can't see the timer, the menu bar may be full; hold ⌘ and drag icons to rearrange them.") {
-                SelectionRow(title: "Menu Bar Icon", icon: .menuBar, selection: $c.settings.menuBarIconStyle,
-                             options: MenuBarIconStyle.allCases) { $0.title }
-                ToggleRow(title: "Show tag in menu bar icon", icon: .text, isOn: $c.settings.labelInMenuBarIcon)
-                StandardRow(title: "Menu Bar Colour", value: c.settings.menuBarColoring.title, icon: .palette) { nav.push(.colors) }
-            }
-
-            SettingsSection(title: "Notifications") {
-                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", icon: .bell, isOn: $c.settings.allowNotifications)
-                SelectionRow(title: "Session Complete", icon: .musicNote, selection: soundBinding(\.sessionCompleteSound),
-                             options: ["None"] + Sounds.names) { $0 }
-                SelectionRow(title: "Break Complete", icon: .musicNote, selection: soundBinding(\.breakCompleteSound),
-                             options: ["None"] + Sounds.names) { $0 }
-                SliderRow(title: "Notification Volume", icon: .volumeHigh, value: $c.settings.notificationsVolume)
-                ToggleRow(title: "Show Motivational Quotes", description: "A new motivational quote appears in the notification after each session.",
-                          icon: .quote, isOn: $c.settings.showMotivationalQuotes)
+        DetailPage(title: "Notifications", onBack: nav.back) {
+            SettingsSection {
+                ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", isOn: $c.settings.allowNotifications)
+                ToggleRow(title: "Show Motivational Quotes", description: "A new quote in the notice after each session.",
+                          isOn: $c.settings.showMotivationalQuotes)
                 ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends.",
-                          icon: .screen, isOn: $c.settings.glowScreenEdgesOnCompletion)
+                          isOn: $c.settings.glowScreenEdgesOnCompletion)
             }
-
-            SettingsSection(title: "Metronome", footer: "A soft tick during a running session can help you stay focused.") {
-                ToggleRow(title: "Enable Ticking Sound", icon: .clock, isOn: $c.settings.enableTickingSound)
-                SliderRow(title: "Ticking Volume", icon: .volumeLow, value: $c.settings.tickingVolume)
+            SettingsSection(title: "Sounds") {
+                SelectionRow(title: "Session Complete", selection: soundBinding(\.sessionCompleteSound), options: ["None"] + Sounds.names) { $0 }
+                SelectionRow(title: "Break Complete", selection: soundBinding(\.breakCompleteSound), options: ["None"] + Sounds.names) { $0 }
+                SliderRow(title: "Volume", value: $c.settings.notificationsVolume)
             }
         }
     }
@@ -195,6 +201,69 @@ struct GeneralSettings: View {
     }
 }
 
+struct LaunchPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var nav: SettingsNav
+
+    var body: some View {
+        DetailPage(title: "Launch", onBack: nav.back) {
+            SettingsSection {
+                ToggleRow(title: "Launch at Login", isOn: $c.settings.launchAtLogin)
+                ToggleRow(title: "Show Window at Launch", isOn: $c.settings.showWindowAtLaunch)
+                ToggleRow(title: "Reset Cycle at Launch", isOn: $c.settings.resetCycleAtLaunch)
+                ToggleRow(title: "Start Timer at Launch", isOn: $c.settings.startTimerAtLaunch)
+            }
+        }
+    }
+}
+
+struct AppearancePage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var nav: SettingsNav
+
+    var body: some View {
+        DetailPage(title: "Appearance", onBack: nav.back) {
+            SettingsSection {
+                SelectionRow(title: "Appearance", selection: $c.settings.appearance, options: AppearanceMode.allCases) { $0.title }
+                StandardRow(title: "Colours", icon: .palette) { nav.push(.colors) }
+            }
+
+            SettingsSection(title: "Menu bar",
+                            footer: "OpenDoro lives in the menu bar, without a Dock icon. If you can't see the timer, the menu bar may be full: hold ⌘ and drag icons to make room.") {
+                SelectionRow(title: "Menu Bar Icon", selection: $c.settings.menuBarIconStyle, options: MenuBarIconStyle.allCases) { $0.title }
+                SelectionRow(title: "Menu Bar Colour", selection: $c.settings.menuBarColoring, options: MenuBarColoring.allCases) { $0.title }
+                ToggleRow(title: "Show Tag in Menu Bar", isOn: $c.settings.labelInMenuBarIcon)
+            }
+
+            SettingsSection(title: "Full-screen break") {
+                SelectionRow(title: "Background", selection: $c.settings.colors.breakBackground, options: BreakBackground.allCases) { $0.title }
+                SelectionRow(title: "Palette", selection: $c.settings.colors.breakScreen, options: BreakScreenPalette.allCases) { $0.title }
+                ToggleRow(title: "Fullscreen at Start of Break", isOn: $c.settings.fullscreenAtStartOfBreak)
+            }
+
+            SettingsSection(title: "Window",
+                            footer: "On top, the window stays open over other apps, on every desktop, until you press Esc, click × or click the menu bar icon.") {
+                ToggleRow(title: "Hide Window When Timer Starts", isOn: $c.settings.hideWindowOnTimerStart)
+                ToggleRow(title: "Keep Window on Top", isOn: $c.settings.keepWindowOnTop)
+            }
+        }
+    }
+}
+
+struct TickingPage: View {
+    @ObservedObject var c: TimerController
+    @ObservedObject var nav: SettingsNav
+
+    var body: some View {
+        DetailPage(title: "Ticking Sound", onBack: nav.back) {
+            SettingsSection(footer: "A soft tick during a running session can help you stay focused.") {
+                ToggleRow(title: "Ticking Sound", isOn: $c.settings.enableTickingSound)
+                SliderRow(title: "Volume", value: $c.settings.tickingVolume)
+            }
+        }
+    }
+}
+
 // MARK: - Custom durations
 
 struct CustomDurationsPage: View {
@@ -203,28 +272,16 @@ struct CustomDurationsPage: View {
 
     var body: some View {
         DetailPage(title: "Custom Durations", onBack: nav.back) {
-            SettingsSection(footer: "Set custom durations for your sessions and breaks (1–90 minutes).") {
-                stepper("Session Duration", .focus)
+            SettingsSection(footer: "Any length from 1 to 90 minutes.") {
+                stepper("Session", .focus)
                 stepper("Short Break", .shortBreak)
                 stepper("Long Break", .longBreak)
-                HStack {
-                    RowLabel(title: "Cycle", icon: .cycle)
-                    Spacer()
-                    Stepper("\(c.durations.cycle) \(c.durations.cycle == 1 ? "Session" : "Sessions")", value: Binding(get: { c.durations.cycle }, set: { c.setCycle($0) }), in: 1...10)
-                }
-                .padding(.horizontal, 12).frame(minHeight: 40)
             }
         }
     }
 
     private func stepper(_ title: String, _ p: Phase) -> some View {
-        HStack {
-            RowLabel(title: title, icon: p == .focus ? .target : .coffee)
-            Spacer()
-            Stepper("\(c.durations.minutes(for: p)) min",
-                    value: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }), in: 1...90)
-        }
-        .padding(.horizontal, 12).frame(minHeight: 40)
+        MinutesRow(title: title, minutes: Binding(get: { c.durations.minutes(for: p) }, set: { c.setDuration(minutes: $0, for: p) }))
     }
 }
 
@@ -282,11 +339,11 @@ struct HowItWorksPage: View {
         }
     }
     static let steps: [(String, String)] = [
-        ("Pick one task", "Choose a tag for it: from the chip on the timer, with T, or from any app with the Choose Tag shortcut (⌃⌥T by default)."),
+        ("Pick one task", "Choose a tag for it: from the chip above the time, with T, or from any app with the Choose Tag shortcut (⌃⌥T by default)."),
         ("Start and get back to work", "Press the Start or Stop shortcut (⌃⌥P by default) from any app, or Space in the window. Stop keeps your remaining time if you're interrupted."),
         ("Take a short break", "Step away for a few minutes. Breaks are part of the method, not a reward."),
         ("Repeat the cycle", "After a set number of sessions (4 by default) you get a long break."),
-        ("Review your progress", "The Statistics tab shows your sessions by day, week, month and year, plus your streak."),
+        ("Review your progress", "Statistics (the chart button, or ⌘2) shows your sessions by day, week, month and year, plus your streak."),
     ]
 }
 
@@ -319,25 +376,73 @@ struct AutomationPage: View {
     }
 }
 
+/// About OpenDoro, after Flow's: the icon with a soft glow, the name and tagline, links, what the
+/// app is, and the small print.
 struct AboutPage: View {
     @ObservedObject var nav: SettingsNav
+    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development build" }
+
     var body: some View {
-        DetailPage(title: "About OpenDoro", onBack: nav.back) {
-            VStack(spacing: 6) {
-                AppIconView(tile: 64)
-                Text("OpenDoro").font(.system(size: 17, weight: .semibold))
-                Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")").font(.system(size: 12)).foregroundStyle(.secondary)
+        DetailPage(title: "About", onBack: nav.back) {
+            VStack(spacing: 4) {
+                AppIconView(tile: 92)
+                    .shadow(color: Theme.accent.opacity(0.5), radius: 26, y: 8)
+                    .padding(.bottom, 14)
+                Text("OpenDoro").font(.system(size: 26, weight: .bold))
+                Text("Focus from the keyboard.").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("Version \(version)").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 2)
+                HStack(spacing: 28) {
+                    LinkCircle(title: "GitHub", icon: .globe, url: AppLinks.repository)
+                    LinkCircle(title: "Report an Issue", icon: .alert, url: AppLinks.issues)
+                }
+                .padding(.top, 16)
             }
             .frame(maxWidth: .infinity)
-            SettingsSection(footer: "OpenDoro needs no account and sends nothing anywhere: no telemetry, no analytics. Your settings and history stay in the data folder on this Mac. OpenDoro is an independent app. It isn't affiliated with Flow or Yugen GmbH, or with Raycast.") {
-                StandardRow(title: "Data folder", icon: .folder, chevron: false) { NSWorkspace.shared.open(Store.directory) }
+            .padding(.top, 8)
+
+            Text("OpenDoro is a free, open-source Pomodoro timer for the menu bar, made to be used from the keyboard. It needs no account and sends nothing anywhere: no telemetry, no analytics. Your settings and history stay on this Mac.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+
+            SettingsSection {
+                StandardRow(title: "Data Folder", icon: .folder, chevron: false) { NSWorkspace.shared.open(Store.directory) }
+                StandardRow(title: "Licence", description: "MIT. Icons by Hugeicons, MIT.", value: "MIT", icon: .fileText, chevron: false) {
+                    NSWorkspace.shared.open(AppLinks.license)
+                }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("NOT AVAILABLE IN THIS BUILD").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                Text("Timer Sync (iCloud), Apple Health, Widgets and Live Activity need Apple developer signing or platforms OpenDoro doesn't run on.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 4) {
+                Text("Copyright © 2026 OpenDoro contributors. MIT License.")
+                Text("OpenDoro is an independent app. It isn't affiliated with Flow (Yugen GmbH) or Raycast.")
             }
-            .padding(.horizontal, 12)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// A round glass button with its name under it, opening a web page.
+private struct LinkCircle: View {
+    let title: String
+    let icon: Icon
+    let url: URL
+
+    var body: some View {
+        Button { NSWorkspace.shared.open(url) } label: {
+            VStack(spacing: 6) {
+                IconView(icon, size: 20, weight: 1.6)
+                    .frame(width: 46, height: 46)
+                    .glassCircle(fallbackFill: Color.primary.opacity(0.07))
+                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(url.absoluteString)
     }
 }

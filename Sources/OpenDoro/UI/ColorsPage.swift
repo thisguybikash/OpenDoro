@@ -17,12 +17,14 @@ struct ColorsPage: View {
                 }
             }
 
-            SettingsSection(title: "Full-Screen Break",
-                            footer: "Match Break uses the colour of the break that's on. Text stays readable on every background.") {
+            SettingsSection(title: "Full-screen break",
+                            footer: "Match Break uses the colour of the break that's on. Solid is one flat colour, the same as the window during a break. Text stays readable on every background.") {
+                SelectionRow(title: "Background", selection: $c.settings.colors.breakBackground,
+                             options: BreakBackground.allCases) { $0.title }
                 BreakScreenPicker(c: c, selection: $c.settings.colors.breakScreen)
             }
 
-            SettingsSection(title: "Menu Bar") {
+            SettingsSection(title: "Menu bar") {
                 SelectionRow(title: "Coloured Icon", icon: .menuBar, selection: $c.settings.menuBarColoring,
                              options: MenuBarColoring.allCases) { $0.title }
             }
@@ -38,31 +40,31 @@ struct ColorsPage: View {
         Binding(get: { c.settings.colors[p] }, set: { c.settings.colors[p] = $0 })
     }
 
-    /// The three phases as they'll look: a ring and a Start button in each colour.
+    /// The three phases as they'll look in the window: a session on the window's own background with
+    /// its Start button in the session colour, and each break filling the window with its colour.
     private var preview: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 10) {
             ForEach(Phase.allCases) { p in
-                VStack(spacing: 8) {
-                    ZStack {
-                        Circle().stroke(Color.primary.opacity(0.08), lineWidth: 4)
-                        Circle().trim(from: 0, to: 0.7)
-                            .stroke(Theme.color(for: p), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
+                VStack(spacing: 6) {
+                    VStack(spacing: 6) {
+                        Text("\(c.durations.minutes(for: p)):00")
+                            .font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(p.isBreak ? Color.white : Color.primary)
+                        IconView(.play, size: 9, weight: 2).foregroundStyle(.white).offset(x: 1)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(p.isBreak ? Color.white.opacity(0.28) : Theme.color(for: p)))
                     }
-                    .frame(width: 44, height: 44)
-                    Text("Start")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 4)
-                        .background(Capsule().fill(Theme.color(for: p)))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(p.isBreak ? Theme.color(for: p) : Color(nsColor: .windowBackgroundColor)))
                     Text(p.title).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(p.title): \(c.settings.colors[p].title)")
             }
         }
-        .padding(.vertical, 14)
+        .padding(12)
         .cardSurface()
     }
 }
@@ -164,9 +166,7 @@ struct BreakScreenPicker: View {
             ForEach(BreakScreenPalette.allCases) { p in
                 Button { selection = p } label: {
                     VStack(spacing: 4) {
-                        let g = gradient(p)
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(LinearGradient(colors: [g.top.color, g.bottom.color], startPoint: .top, endPoint: .bottom))
+                        tile(p)
                             .frame(height: 40)
                             .overlay(Text("5:00").font(.system(size: 11, weight: .light)).monospacedDigit().foregroundStyle(.white))
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -183,8 +183,16 @@ struct BreakScreenPicker: View {
         .padding(12)
     }
 
-    /// What each choice looks like; Match Break shows the short break's colour.
-    private func gradient(_ p: BreakScreenPalette) -> (top: RGB, bottom: RGB) {
-        p.fixed ?? Theme.matchGradient(for: c.settings.colors.shortBreak)
+    /// What each choice looks like, in the chosen background; Match Break shows the short break's colour.
+    @ViewBuilder private func tile(_ p: BreakScreenPalette) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let g = p.fixed ?? Theme.matchGradient(for: c.settings.colors.shortBreak)
+        switch c.settings.colors.breakBackground {
+        case .solid: shape.fill(p.fixed.map { $0.bottom.color } ?? Theme.color(for: .shortBreak))
+        case .gradient: shape.fill(LinearGradient(colors: [g.top.color, g.bottom.color], startPoint: .top, endPoint: .bottom))
+        case .waves:
+            shape.fill(LinearGradient(colors: [g.top.color, g.bottom.color], startPoint: .top, endPoint: .bottom))
+                .overlay(WavesBackground().opacity(0.25).clipShape(shape))
+        }
     }
 }
