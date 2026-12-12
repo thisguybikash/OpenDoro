@@ -126,11 +126,27 @@ enum UICheck {
         if let hit = w.contentView?.superview?.hitTest(NSPoint(x: 318, y: w.frame.height - 26)) {
             check(hit.acceptsFirstMouse(for: nil), "the header takes a first click while another app is in front")
         }
+        let savedPlace = UserDefaults.standard.string(forKey: "MainWindowTopLeft")
         check(press("Settings"), "click Settings")
+        // Film the change: the page fades and slides in while the window eases to its height.
+        var frames: [CGImage] = []
+        var heights: [Int] = []
+        for _ in 0..<100 where MainRoute.shared.tab != .settings { try? await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<9 {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            if let img = capture() { frames.append(img) }
+            heights.append(Int(w.frame.height))
+        }
+        print("note window height while it eases: \(heights)")
+        check(heights.contains { $0 > Int(timerHeight) + 2 && $0 < Int(WindowManager.maxHeight) - 2 },
+              "the window eases to the new page's height rather than jumping")
+        filmstrip(frames, "motion-settings")
         await wait()
         check(MainRoute.shared.tab == .settings && SettingsNav.shared.path.isEmpty, "Settings opens on its first page")
         check(abs(w.frame.height - WindowManager.maxHeight) < 1, "Settings is taller: the window grows to its most (\(Int(w.frame.height)))")
         check(abs(w.frame.maxY - top) < 1, "the window keeps its top edge as it grows")
+        check(UserDefaults.standard.string(forKey: "MainWindowTopLeft") == savedPlace,
+              "the window easing to a page's height isn't taken for a drag")
         shot("02-settings")
 
         SettingsNav.shared.push(.appearance)
@@ -290,6 +306,11 @@ enum UICheck {
         await wait(0.5)
         Toast.show(.init(title: "Website blocking needs permission", message: "Allow OpenDoro to control your browser.",
                          accent: .warning, actions: [.init(title: "Open Settings") {}]), sound: nil)
+        var xs: [Int] = []
+        for _ in 0..<8 { xs.append(Int(Toast.panel?.frame.minX ?? 0)); try? await Task.sleep(nanoseconds: 40_000_000) }
+        print("note the notice's left edge as it comes in: \(xs)")
+        check(Motion.reduceMotion || (xs.first! > xs.last! && xs.contains { $0 < xs.first! && $0 > xs.last! }),
+              "the notice slides in from the screen's edge")
         await wait(0.6)
         if let t = Toast.panel {
             check(t.canBecomeKey && takesFirstClick(t, at: NSPoint(x: t.frame.width - 40, y: 26)),
@@ -331,6 +352,24 @@ enum UICheck {
         c.settings.showMotivationalQuotes = quotes
         c.settings.allowNotifications = notes
         c.restartCycle()
+    }
+
+    /// Frames side by side, scaled down, left to right in time.
+    private static func filmstrip(_ frames: [CGImage], _ name: String) {
+        guard !frames.isEmpty else { return }
+        let scale: CGFloat = 0.35
+        let w = frames.map { CGFloat($0.width) * scale }.max()!, h = frames.map { CGFloat($0.height) * scale }.max()!
+        let sheet = NSImage(size: NSSize(width: w * CGFloat(frames.count) + 4 * CGFloat(frames.count - 1), height: h), flipped: true) { _ in
+            NSColor(white: 0.5, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 99999, height: h).fill()
+            for (i, f) in frames.enumerated() {
+                let r = NSRect(x: CGFloat(i) * (w + 4), y: 0, width: CGFloat(f.width) * scale, height: CGFloat(f.height) * scale)
+                NSImage(cgImage: f, size: .zero).draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            return true
+        }
+        if let tiff = sheet.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+        }
     }
 
     /// The menu bar icon's button, drawn as it is in the menu bar. (macOS 26 draws status items

@@ -10,9 +10,14 @@ final class StatsState: ObservableObject {
     @Published var unit: StatUnit = .count
     @Published var tagFilter: UUID?? = nil   // nil = all tags; .some(nil) = untagged
     @Published var showIncomplete = false
-    @Published var page: Page = .overview
+    @Published var page: Page = .overview { didSet { forward = Self.depth(page) >= Self.depth(oldValue) } }
+    /// Whether the last move went deeper or back, for the side a page slides in from.
+    private(set) var forward = true
+    private static func depth(_ p: Page) -> Int {
+        switch p { case .overview: return 0; case .sessions, .add: return 1; case .detail: return 2 }
+    }
     @Published var confirmReset = false
-    enum Page: Equatable { case overview, sessions, detail(UUID), add }
+    enum Page: Hashable { case overview, sessions, detail(UUID), add }
 
     /// One page back, as the pages' own back buttons go (Esc).
     func back() {
@@ -39,6 +44,9 @@ struct StatisticsView: View {
             case .add: AddSessionPage(c: c, s: s)
             }
         }
+        .id(s.page)
+        .transition(.page(forward: s.forward))
+        .animation(Motion.page, value: s.page)
         .tint(Theme.accent)
         .alert("Reset Statistics?", isPresented: $s.confirmReset) {
             Button("Reset", role: .destructive) { c.resetStatistics() }
@@ -119,6 +127,10 @@ struct StatisticsView: View {
         }
     }
 
+    /// What the bars show, but not how many there are: stepping a week, Count or Time, or the tag
+    /// filter changes grow and shrink them; a new period lays them out afresh, without animating.
+    private var chartKey: String { "\(s.anchor.timeIntervalSinceReferenceDate)|\(s.unit)|\(String(describing: s.tagFilter))" }
+
     private func chart(_ buckets: [ChartBucket]) -> some View {
         let maxV = max(1, buckets.map(\.value).max() ?? 1)
         let labelEvery = buckets.count > 24 ? 5 : (buckets.count > 12 ? 3 : 1)
@@ -140,6 +152,7 @@ struct StatisticsView: View {
                     .help(s.unit == .count ? "\(b.label): \(Int(b.value))" : "\(b.label): \(Int(b.value)) min")
                 }
             }
+            .animation(Motion.reduceMotion ? nil : Motion.chart, value: chartKey)
             HStack(spacing: thin ? 3 : 8) {
                 ForEach(buckets) { b in
                     Text(b.id % labelEvery == 0 ? b.label : " ")

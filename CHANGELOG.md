@@ -86,6 +86,22 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - New README screenshots of the timer, a break, Statistics, Settings and the menu bar icon.
 
 ### Changed
+- **Smoother motion throughout,** with one set of curves and durations (`Motion.swift`):
+  - Moving between the timer, Statistics, Settings and their pages, the new page fades in with a
+    16-point slide from the side it belongs to (from the right going in, the left coming back), the
+    old one fades where it is, and the window eases to the new page's height, keeping its top edge,
+    instead of jumping in one frame.
+  - Play turns into Pause and back with the system's symbol animation, and the digits dim gently
+    when paused.
+  - The notice slides in from the screen's edge as it fades in, like a macOS banner, and out the
+    same way.
+  - Statistics' bars grow and shrink as you step through weeks or switch Count, Time or the tag
+    filter.
+  - The full-screen break fades in calmly (half a second) and the round button sinks a little less
+    when pressed.
+  - Opening and closing the window stays instant, as a menu's does.
+  - **Reduce Motion** (System Settings → Accessibility → Display) is respected: nothing slides,
+    resizes over time or pulses; fades remain.
 - **The timer matches Flow's more closely.** During a break the header's capsules are light Liquid
   Glass with dark icons, a pale wash of the break's colour, and they shimmer as you press them; the
   × is a translucent disc with the × cut out. The header icons are a little larger, and the digits

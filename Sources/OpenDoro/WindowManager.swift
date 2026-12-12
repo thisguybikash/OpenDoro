@@ -33,7 +33,10 @@ final class MainRoute: ObservableObject {
         }
     }
     static let shared = MainRoute()
-    @Published var tab: Tab = .timer
+    @Published var tab: Tab = .timer { didSet { forward = tab.rawValue >= oldValue.rawValue } }
+    /// Whether the last change went forward (timer → Statistics → Settings) or back, for the
+    /// direction a page slides in from.
+    private(set) var forward = true
     /// Goes to a page from its start: Statistics' overview, Settings' first page.
     func go(_ t: Tab) {
         switch t {
@@ -62,6 +65,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var focusChipWhenKey = false
     /// Set while the app moves the window itself, so only a drag is remembered as your place for it.
     private var movingWindow = false
+    /// Height changes still animating, which move the window's origin (not a drag).
+    private var resizing = 0
     /// The height the page in the window asks for (see PageHeightKey).
     private var pageHeight: CGFloat = 420
     private var c: TimerController { .shared }
@@ -121,7 +126,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
     /// top left and the timer's buttons at the top right. It opens on the timer unless told otherwise.
     func showMainWindow(_ tab: MainRoute.Tab = .timer) {
         let w = main ?? makeMainWindow()
-        MainRoute.shared.go(tab)
+        // Opening the window shows its page at once; only moving between pages animates.
+        var quiet = Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) { MainRoute.shared.go(tab) }
         applyWindowLevel()
         if !w.isVisible {
             focusChipWhenKey = true
@@ -163,9 +171,17 @@ final class WindowManager: NSObject, NSWindowDelegate {
         var f = w.frame
         f.origin.y = f.maxY - h
         f.size.height = h
-        movingWindow = true
-        w.setFrame(f, display: true, animate: false)
-        movingWindow = false
+        // Moving between pages, the window eases to the new page's height, keeping its top edge,
+        // in step with the page's own fade. Hidden, or with Reduce Motion on, it's set at once.
+        guard w.isVisible, !Motion.reduceMotion else {
+            movingWindow = true
+            w.setFrame(f, display: true, animate: false)
+            movingWindow = false
+            return
+        }
+        resizing += 1
+        Motion.animate(0.26, { w.animator().setFrame(f, display: true) },
+                       completion: { [weak self] in self?.resizing -= 1 })
     }
 
     private func targetHeight(_ w: NSWindow) -> CGFloat {
@@ -228,7 +244,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     /// A drag remembers the window's place; it opens there from now on.
     func windowDidMove(_ notification: Notification) {
-        guard let w = notification.object as? NSWindow, w === main, !movingWindow, w.isVisible else { return }
+        guard let w = notification.object as? NSWindow, w === main, !movingWindow, resizing == 0, w.isVisible else { return }
         UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: w.frame.minX, y: w.frame.maxY)), forKey: Self.placeKey)
     }
 
@@ -262,7 +278,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
             w.contentView = FirstClickHostingView(rootView: FullscreenBreakView(c: c))
             w.alphaValue = 0
             w.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; w.animator().alphaValue = 1 }
+            // A calm fade in: a break is a moment to slow down.
+            Motion.animate(0.5, { w.animator().alphaValue = 1 })
             fullscreen.append(w)
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -273,7 +290,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         let ws = fullscreen
         fullscreen.removeAll()
         for w in ws {
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; w.animator().alphaValue = 0 }, completionHandler: { w.orderOut(nil) })
+            Motion.animate(0.3, { w.animator().alphaValue = 0 }, completion: { w.orderOut(nil) })
         }
     }
 

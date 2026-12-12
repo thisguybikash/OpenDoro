@@ -31,10 +31,13 @@ struct MainView: View {
             case .settings: SettingsView(c: c)
             }
         }
+        .id(route.tab)
+        .transition(.page(forward: route.forward))
+        .animation(Motion.page, value: route.tab)
         .frame(width: WindowManager.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(breakFill ? Color(nsColor: Theme.nsColor(for: c.phase)) : Color(nsColor: .windowBackgroundColor))
-        .animation(.easeInOut(duration: 0.35), value: breakFill)
+        .animation(Motion.phase, value: breakFill)
         .ignoresSafeArea()
         .onPreferenceChange(PageHeightKey.self) { h in
             MainActor.assumeIsolated { WindowManager.shared.fitHeight(h) }
@@ -173,6 +176,7 @@ struct TimerCard: View {
             .monospacedDigit()
             .foregroundStyle(onBreak ? Color.white : Color.primary)
             .opacity(c.state == .paused ? 0.6 : 1)
+            .animation(Motion.state, value: c.state)
             .frame(height: 80)
             .help(endsAt)
     }
@@ -191,7 +195,10 @@ struct TimerCard: View {
         let keys = c.settings.enableGlobalHotkeys ? "Space, or \(combo) from any app" : "Space"
         return Button { c.toggle() } label: {
             IconView(running ? .pause : .play, size: 22)
+                // Play turns into Pause and back, as the system's own buttons do.
+                .contentTransition(Motion.reduceMotion ? .opacity : .symbolEffect(.replace))
                 .offset(x: running ? 0 : 1.5)   // a triangle looks centred a little toward its tip
+                .animation(Motion.state, value: running)
         }
         .buttonStyle(RoundButtonStyle(fill: onBreak ? Color.white.opacity(0.22) : tint.opacity(0.2),
                                       ink: onBreak ? .white : Theme.textColor(for: c.phase)))
@@ -214,8 +221,8 @@ private struct RoundButtonStyle: ButtonStyle {
             .frame(width: 46, height: 46)
             .background(Circle().fill(fill))
             .contentShape(Circle())
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -294,7 +301,7 @@ struct CycleDots: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: c.position.focusIndex)
+        .animation(Motion.phase, value: c.position.focusIndex)
         .help("\(c.cycleProgress) of \(c.cycleLength)")
     }
 }

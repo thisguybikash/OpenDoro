@@ -66,13 +66,21 @@ enum Toast {
         p.hasShadow = true
         p.hidesOnDeactivate = false
         p.contentView = host
+        var place = NSPoint.zero
         if let screen = NSScreen.main {
             let f = screen.visibleFrame
-            p.setFrameOrigin(NSPoint(x: f.maxX - host.fittingSize.width - 16, y: f.maxY - host.fittingSize.height - 12))
+            place = NSPoint(x: f.maxX - host.fittingSize.width - 16, y: f.maxY - host.fittingSize.height - 12)
         }
+        // Like a macOS banner, it slides in a little from the screen's edge as it fades in.
+        p.setFrameOrigin(NSPoint(x: place.x + slide, y: place.y))
         p.alphaValue = 0
         p.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.18; p.animator().alphaValue = 1 }
+        // (A window's frame animates; setting its origin alone would jump.)
+        let final = NSRect(origin: place, size: p.frame.size)
+        Motion.animate(0.38, {
+            p.animator().alphaValue = 1
+            p.animator().setFrame(final, display: true)
+        })
         panel = p
         let work = DispatchWorkItem { MainActor.assumeIsolated { dismiss() } }
         dismissWork = work
@@ -86,9 +94,15 @@ enum Toast {
         dismissWork = nil
         guard let p = panel else { return }
         panel = nil
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.15; p.animator().alphaValue = 0 },
-                                            completionHandler: { p.orderOut(nil) })
+        let to = p.frame.offsetBy(dx: slide, dy: 0)
+        Motion.animate(0.22, {
+            p.animator().alphaValue = 0
+            p.animator().setFrame(to, display: true)
+        }, completion: { p.orderOut(nil) })
     }
+
+    /// How far the notice slides toward the screen's edge as it comes and goes; none with Reduce Motion.
+    private static var slide: CGFloat { Motion.reduceMotion ? 0 : 24 }
 }
 
 /// A borderless panel can't become key unless it says so; this one can, without activating the app.
@@ -151,7 +165,7 @@ private struct ToastView: View {
                 .transition(.opacity)
             }
         }
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover.value = h } }
+        .onHover { h in withAnimation(Motion.easeOut(0.14)) { hover.value = h } }
         .padding(8)   // room for the close button outside the corner
         .tint(Theme.accent)
         // The panel never takes focus (it would pull you out of your work), so its buttons would

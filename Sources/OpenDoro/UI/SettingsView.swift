@@ -9,7 +9,9 @@ enum SettingsPage: Hashable {
 @MainActor
 final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
-    @Published var path: [SettingsPage] = []
+    @Published var path: [SettingsPage] = [] { didSet { forward = path.count >= oldValue.count } }
+    /// Whether the last move went deeper or back, for the side a page slides in from.
+    private(set) var forward = true
     func open(_ p: SettingsPage) { path = [p] }
     func push(_ p: SettingsPage) { path.append(p) }
     func back() { _ = path.popLast() }
@@ -39,6 +41,9 @@ struct SettingsView: View {
             case .about: AboutPage(nav: nav)
             }
         }
+        .id(nav.path.last)
+        .transition(.page(forward: nav.forward))
+        .animation(Motion.page, value: nav.path)
         .tint(Theme.accent)
     }
 }

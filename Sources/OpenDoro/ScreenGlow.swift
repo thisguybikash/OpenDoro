@@ -24,7 +24,7 @@ enum ScreenGlow {
             w.contentView = NSHostingView(rootView: GlowView(color: Color(nsColor: color)))
             w.alphaValue = 0
             w.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.45; w.animator().alphaValue = 1 }
+            Motion.animate(0.45, { w.animator().alphaValue = 1 })
             return w
         }
         let work = DispatchWorkItem { MainActor.assumeIsolated { fadeOut() } }
@@ -36,8 +36,7 @@ enum ScreenGlow {
         let ws = windows
         windows.removeAll()
         for w in ws {
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.9; w.animator().alphaValue = 0 },
-                                                completionHandler: { w.orderOut(nil) })
+            Motion.animate(0.9, curve: Motion.easeInOutPoints, { w.animator().alphaValue = 0 }, completion: { w.orderOut(nil) })
         }
     }
 }
@@ -70,7 +69,9 @@ struct GlowView: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse.value = true }
+            // A gentle breathing while it shows; with Reduce Motion on it holds still and just fades.
+            if Motion.reduceMotion { pulse.value = true; return }
+            withAnimation(Motion.easeInOut(0.8).repeatForever(autoreverses: true)) { pulse.value = true }
         }
     }
 }
