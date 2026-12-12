@@ -12,7 +12,7 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
 
 ### A new window
 - **Small, and sized to its page:** 380 points wide, as tall as the page needs up to 600 points,
-  then the page scrolls. No title bar, toolbar or tabs, and no minimise or zoom: a glass **×** at the
+  then the page scrolls. No title bar, toolbar or tabs, and no minimise or zoom: a small **×** at the
   top left closes it.
 - **Opens from the menu bar** like a menu, just under the icon. Drag it anywhere and it opens there
   from then on (under the icon again if that place is no longer on a screen). Clicking the icon again
@@ -23,11 +23,14 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
 - **The timer is the page it opens on.** At the top right, two glass capsules: **› Skip** and
   **↺ Reset Cycle**, then **Statistics**, **Settings** and **More** (How It Works, Keyboard
   Shortcuts…, About OpenDoro, Quit). Statistics and Settings have a Back button; Esc goes back too.
-- **The timer:** the session's tag above the time (or "Short Break" / "Long Break"), the time in big
-  semibold digits that keep their width as they count, the cycle dots, and one round Start/Stop
-  button. Clicking the time still changes the duration. Tooltips name the shortcuts.
-- **During a break the timer fills with the break's colour,** with white text, light glass and a
-  white Start/Stop button. Statistics and Settings keep the window's own colours.
+- **The timer, laid out like Flow's:** the session's tag in plain text above the time (or "Short
+  Break" / "Long Break"; a click or T picks the tag), the time in large regular-weight digits that
+  keep their width as they count, the cycle as dots with a small bar that fills during the session
+  on now, and one soft round **Play/Pause** button in the phase's colour. A small grey × closes the
+  window. Clicking the time still changes the duration; its tooltip says when the session ends.
+  Tooltips name the shortcuts.
+- **During a break the timer fills with the break's colour,** with white text and light glass.
+  Statistics and Settings keep the window's own colours.
 - **Keys:** ⌘1 the timer, ⌘2 Statistics, ⌘, Settings, ⌘R reset, ⌘W close, Esc back or close. On
   the timer: Space starts and stops, T opens the tag menu, ← and → step through the cycle.
 
@@ -80,9 +83,9 @@ colour during a break, and shows the time in big, bold digits. You can choose yo
   saves pictures of the window. Use it with `--data-dir` and a copy of your data.
 
 ### Changed
-- **Icons are SF Symbols** again, everywhere: the window, Settings, menus and the menu bar. They're
-  drawn by macOS, so they match the system and every text size. Hugeicons and its generator script
-  are gone.
+- **Icons are SF Symbols** again, everywhere: the window, Settings, menus and the menu bar, at the
+  regular weight and the system's sizes. They're drawn by macOS, so they match the system and every
+  text size. Hugeicons and its generator script are gone.
 - **Global shortcuts are on** for new installs, and so is Hide Window When Timer Starts. An upgrade
   keeps your settings.
 - Changing a duration always changes the session in progress (there are no presets to keep it).

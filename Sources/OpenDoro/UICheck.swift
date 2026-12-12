@@ -58,7 +58,7 @@ enum UICheck {
         check(w.level == .floating && w.collectionBehavior.contains(.canJoinAllSpaces) && w.collectionBehavior.contains(.fullScreenAuxiliary),
               "on top, on every Space and over full-screen apps")
         let timerHeight = w.frame.height
-        check(timerHeight > 250 && timerHeight < 480, "the window fits the timer (\(Int(timerHeight)) tall)")
+        check(timerHeight > 250 && timerHeight < 340, "the window fits the timer (\(Int(timerHeight)) tall)")
         if let icon = wm.statusItem?.buttonFrameOnScreen {
             check(abs(w.frame.midX - icon.midX) < 2 || w.frame.minX <= 9 || w.frame.maxX >= (w.screen?.visibleFrame.maxX ?? 0) - 9,
                   "it opens under the menu bar icon")
@@ -70,7 +70,7 @@ enum UICheck {
         // The header's buttons, clicked with the mouse (they sit where a title bar would be).
         // (A first click while another app is in front needs a real click: a synthesized event
         // can't make macOS bring the app forward. The window accepts first clicks for that.)
-        if let hit = w.contentView?.superview?.hitTest(NSPoint(x: 317, y: w.frame.height - 27)) {
+        if let hit = w.contentView?.superview?.hitTest(NSPoint(x: 318, y: w.frame.height - 26)) {
             check(hit.acceptsFirstMouse(for: nil), "the header takes a first click while another app is in front")
         }
         check(press("Settings"), "click Settings")
@@ -193,9 +193,9 @@ enum UICheck {
         check(!w.isVisible, "starting a session hides the window")
         wm.showMainWindow(); await wait()
         shot("07-running")
-        check(press("Stop"), "click Stop")
+        check(press("Pause"), "click Pause")
         await wait()
-        check(c.state == .paused, "the round button stops the timer")
+        check(c.state == .paused, "the round button pauses the timer")
         c.restartCycle()
         wm.hideMainWindow()
     }
@@ -206,11 +206,11 @@ enum UICheck {
     /// accessibility tree only for assistive apps, so the check clicks by place: the timer's
     /// header and button have a fixed layout (see TimerCard and DetailPage).
     private static let places: [String: NSPoint] = [
-        "Close": NSPoint(x: 27, y: 27),
-        "Skip": NSPoint(x: 207, y: 27), "Reset Cycle": NSPoint(x: 239, y: 27),
-        "Statistics": NSPoint(x: 285, y: 27), "Settings": NSPoint(x: 317, y: 27), "More": NSPoint(x: 349, y: 27),
+        "Close": NSPoint(x: 26, y: 26),
+        "Skip": NSPoint(x: 202, y: 26), "Reset Cycle": NSPoint(x: 238, y: 26),
+        "Statistics": NSPoint(x: 282, y: 26), "Settings": NSPoint(x: 318, y: 26), "More": NSPoint(x: 354, y: 26),
         "Back": NSPoint(x: 31, y: 31),
-        "Start": NSPoint(x: 190, y: 278), "Stop": NSPoint(x: 190, y: 278),
+        "Start": NSPoint(x: 190, y: 220), "Pause": NSPoint(x: 190, y: 220),
     ]
 
     /// Clicks a control with a real mouse click at its centre.

@@ -313,6 +313,8 @@ enum Theme {
     static var accent: Color { Color(nsColor: accentNS) }
     /// Text in the session colour.
     static var accentText: Color { Color(nsColor: palette(.focus).textNS) }
+    /// A phase's colour for text and glyphs on the window's background (at least 4.5:1).
+    static func textColor(for p: Phase) -> Color { Color(nsColor: palette(p).textNS) }
 
     static func nsColor(for p: Phase) -> NSColor { palette(p).fillNS }
     static func color(for p: Phase) -> Color { Color(nsColor: nsColor(for: p)) }

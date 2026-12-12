@@ -87,7 +87,7 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
 - **Notifications:** session and break sounds, volume, motivational quotes, and a ticking metronome.
 - **Window:**
   - One small window that opens under the menu bar icon, like a menu, and fits its page. Drag it anywhere and it opens there next time.
-  - The timer in big, bold digits, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
+  - The timer in large digits with a Play/Pause button, laid out like Flow's, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
   - Keep on top (on by default: it stays over other apps until you close it), and hide the window when the timer starts (on by default).
   - A full-screen break with a waves, gradient or solid background.
 - **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.

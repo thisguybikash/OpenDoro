@@ -55,19 +55,20 @@ struct TimerCard: View {
     private var onBreak: Bool { c.phase.isBreak }
     private var tint: Color { Theme.color(for: c.phase) }
 
+    // The layout follows Flow's: a quiet header, then the name, the time, the cycle and the button,
+    // with the time in the optical middle and generous room below the button.
     var body: some View {
         VStack(spacing: 0) {
             header
-            title.padding(.top, 10)
-            timeLabel.padding(.top, 2)
-            endLine
-            CycleDots(c: c, onColour: onBreak).padding(.top, 14)
-            startStop.padding(.top, 22)
+            title.padding(.top, 14)
+            timeLabel
+            CycleDots(c: c, onColour: onBreak).padding(.top, 2)
+            playPause.padding(.top, 22)
             if !c.settings.enableGlobalHotkeys && !onBreak {
                 ShortcutHint(c: c).padding(.top, 14)
             }
         }
-        .padding(.bottom, 26)
+        .padding(.bottom, 38)
         .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
         .reportsPageHeight()
@@ -81,15 +82,20 @@ struct TimerCard: View {
 
     // MARK: Top bar
 
-    /// × at the left closes the window. At the right: Skip and Reset Cycle, then Statistics,
-    /// Settings and More, each group in a glass capsule.
+    /// A small grey × at the left closes the window, where a close button usually is. At the right,
+    /// glass capsules as tall as a toolbar's: Skip and Reset Cycle, then Statistics, Settings and More.
     private var header: some View {
         HStack(spacing: 8) {
             Button { WindowManager.shared.hideMainWindow() } label: {
-                IconView(.close, size: 14, weight: 1.8).frame(width: 30, height: 30).contentShape(Circle())
+                Image(systemName: Icon.closeFill.symbol)
+                    .font(.system(size: 16))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(onBreak ? tint : Color.white,
+                                     onBreak ? Color.white.opacity(0.85) : Color(nsColor: .tertiaryLabelColor))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .glassCircle(fallbackFill: Color.primary.opacity(0.07))
             .help("Close (Esc)")
             .accessibilityLabel("Close")
             Spacer()
@@ -108,8 +114,9 @@ struct TimerCard: View {
             }
             .headerCapsule()
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.top, 8)
     }
 
     private var moreMenu: NSMenu {
@@ -124,15 +131,16 @@ struct TimerCard: View {
 
     // MARK: Timer
 
-    /// The session's tag, as a chip that opens the tag menu, or the break's name.
+    /// What's on, in plain text as in Flow: the session's tag (a click or T opens the tag menu),
+    /// or the break's name.
     @ViewBuilder private var title: some View {
         if onBreak {
             Text(c.phase.title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(height: 30)
+                .font(.system(size: 20))
+                .foregroundStyle(.white)
+                .frame(height: 26)
         } else {
-            SessionMenu(c: c, route: route).focused($chipFocused).frame(height: 30)
+            SessionMenu(c: c, route: route).focused($chipFocused).frame(height: 26)
         }
     }
 
@@ -155,52 +163,45 @@ struct TimerCard: View {
         }
     }
 
-    /// Big, bold digits that keep their width as they count. Smaller with hours ("1:30:00").
+    /// Large digits at the regular weight, as in Flow, that keep their width as they count.
+    /// Smaller with hours ("1:30:00"). The end time is in the tooltip.
     private var timeText: some View {
         Text(formatTime(c.remaining))
-            .font(.system(size: c.remaining >= 3600 ? 64 : 88, weight: .semibold))
+            .font(.system(size: c.remaining >= 3600 ? 64 : 84))
             .monospacedDigit()
-            .tracking(-1)
             .foregroundStyle(onBreak ? Color.white : Color.primary)
-            .opacity(c.state == .paused ? 0.55 : 1)
-            .frame(height: 100)
+            .opacity(c.state == .paused ? 0.6 : 1)
+            .frame(height: 88)
+            .help(endsAt)
     }
 
-    /// When a running timer ends, or that it's stopped. Empty before Start, keeping its place.
-    private var endLine: some View {
-        Group {
-            if c.state == .paused {
-                Text("Paused")
-            } else if let end = c.willCompleteAt {
-                Text("Ends at \(end.formatted(date: .omitted, time: .shortened))")
-            } else {
-                Text(" ")
-            }
-        }
-        .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(.secondary)
-        .frame(height: 18)
+    private var endsAt: String {
+        if c.state == .paused { return "Paused. Click to change the duration." }
+        if let end = c.willCompleteAt { return "Ends at \(end.formatted(date: .omitted, time: .shortened)). Click to change the duration." }
+        return "Click to change the duration."
     }
 
-    /// One round button: Start, or Stop (which keeps the time left). Commitment Mode turns off Stop.
-    private var startStop: some View {
+    /// One round button, Play or Pause, as in Flow: the phase's colour, softly. Pause keeps the time
+    /// left. Commitment Mode turns off Pause.
+    private var playPause: some View {
         let running = c.state == .running
         let combo = (c.settings.hotkeys[.toggleTimer] ?? HotkeyAction.toggleTimer.defaultCombo).display
         let keys = c.settings.enableGlobalHotkeys ? "Space, or \(combo) from any app" : "Space"
         return Button { c.toggle() } label: {
-            IconView(running ? .stop : .play, size: 26, weight: 2)
+            IconView(running ? .pause : .play, size: 22)
                 .offset(x: running ? 0 : 1.5)   // a triangle looks centred a little toward its tip
         }
-        .buttonStyle(RoundButtonStyle(fill: onBreak ? .white : tint, ink: onBreak ? tint : .white))
+        .buttonStyle(RoundButtonStyle(fill: onBreak ? Color.white.opacity(0.22) : tint.opacity(0.2),
+                                      ink: onBreak ? .white : Theme.textColor(for: c.phase)))
         .disabled(running && !c.canStop)
         .opacity(running && !c.canStop ? 0.5 : 1)
-        .help(running ? (c.canStop ? "Stop (\(keys))" : "Commitment Mode is on") : "Start (\(keys))")
-        .accessibilityLabel(running ? "Stop" : "Start")
+        .help(running ? (c.canStop ? "Pause (\(keys))" : "Commitment Mode is on") : (c.state == .paused ? "Resume (\(keys))" : "Start (\(keys))"))
+        .accessibilityLabel(running ? "Pause" : "Start")
     }
 }
 
-/// The timer's round Start and Stop button: a solid circle, white on the session colour, or the
-/// break's colour on white during a break. It sinks a little while pressed.
+/// The timer's round Play and Pause button: a soft circle of the phase's colour. It sinks a little
+/// while pressed.
 private struct RoundButtonStyle: ButtonStyle {
     let fill: Color
     let ink: Color
@@ -208,7 +209,7 @@ private struct RoundButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(ink)
-            .frame(width: 64, height: 64)
+            .frame(width: 46, height: 46)
             .background(Circle().fill(fill))
             .contentShape(Circle())
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
@@ -226,8 +227,8 @@ private struct HeaderButton: View {
 
     var body: some View {
         Button(action: action) {
-            IconView(icon, size: 16, weight: 1.7)
-                .frame(width: 32, height: 30)
+            IconView(icon, size: 20)
+                .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -239,7 +240,7 @@ private struct HeaderButton: View {
 
 private extension View {
     func headerCapsule() -> some View {
-        padding(.horizontal, 3).glassCapsule(tint: nil, fallbackFill: Color.primary.opacity(0.07), interactive: false)
+        glassCapsule(tint: nil, fallbackFill: Color.primary.opacity(0.07), interactive: false)
     }
 }
 
@@ -257,22 +258,35 @@ struct ShortcutHint: View {
     }
 }
 
+/// The cycle, as in Flow: a dot for each session, filled once it's done; the session on now is a
+/// small bar that fills as its time runs.
 struct CycleDots: View {
     @ObservedObject var c: TimerController
     /// On the break's colour the dots are white.
     var onColour = false
+    private static let dot: CGFloat = 11
+    private static let bar: CGFloat = 38
+
     var body: some View {
-        HStack(spacing: 6) {
+        let colour = onColour ? Color.white : Theme.accent
+        let track = colour.opacity(onColour ? 0.3 : 0.22)
+        HStack(spacing: 5) {
             ForEach(0..<c.cycleLength, id: \.self) { i in
                 let done = i < c.position.focusIndex || (i == c.position.focusIndex && c.phase.isBreak)
-                let current = i == c.position.focusIndex && !c.phase.isBreak
-                let colour = onColour ? Color.white : Theme.accent
-                Circle()
-                    .fill(done || current ? colour : colour.opacity(onColour ? 0.3 : 0.2))
-                    .frame(width: 8, height: 8)
-                    .opacity(current && c.state == .pending ? 0.55 : 1)
+                if i == c.position.focusIndex && !c.phase.isBreak {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(track)
+                        Capsule().fill(colour)
+                            .frame(width: max(Self.dot, Self.bar * min(1, max(0, c.progress))))
+                            .opacity(c.state == .pending ? 0 : 1)
+                    }
+                    .frame(width: Self.bar, height: Self.dot)
+                } else {
+                    Circle().fill(done ? colour : track).frame(width: Self.dot, height: Self.dot)
+                }
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: c.position.focusIndex)
         .help("\(c.cycleProgress) of \(c.cycleLength)")
     }
 }
@@ -296,24 +310,16 @@ struct SessionMenu: View {
             .onChange(of: route.tagMenuRequests) { if !c.isLocked { anchor.popUp(Self.menu(c)) } }
     }
 
+    /// The tag's name, or "Session" without one, in plain text.
     private var chip: some View {
-        let tag = c.selectedTag
-        return HStack(spacing: 6) {
-            TagDot(color: tag?.color)
-            Text(tag?.title ?? "No Tag")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tag == nil ? Color.secondary : Color.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 200)
-            IconView(.chevronDown, size: 12, weight: 1.6).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .glassCapsule(tint: tag?.color, fallbackFill: (tag?.color ?? Color.secondary).opacity(tag == nil ? 0.1 : 0.15),
-                      interactive: !c.isLocked)
-        .contentShape(Capsule())
-        .opacity(c.isLocked ? 0.6 : 1)
+        Text(c.selectedTag?.title ?? Phase.focus.title)
+            .font(.system(size: 20))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: 300)
+            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
+            .opacity(c.isLocked ? 0.6 : 1)
     }
 
     /// The tags with their colours, and a check on the one in use, then Manage Tags. Picking a

@@ -2,9 +2,9 @@
 /// Views name an icon by what it's for; `symbol` is the SF Symbol drawn for it.
 enum Icon: CaseIterable {
     // Navigation
-    case chevronRight, chevronLeft, chevronUp, chevronDown, more, plus, minus, close, fullScreen
+    case chevronRight, chevronLeft, chevronUp, chevronDown, more, plus, minus, close, closeFill, fullScreen
     // Timer
-    case hourglass, play, stop, swap, playCircle, next, cycle, reset, target, coffee, sofa, clock, sliders
+    case hourglass, play, pause, stop, swap, playCircle, next, cycle, reset, target, coffee, sofa, clock, sliders
     // Tags and statistics
     case bookmark, pin, tag, fire, list, table, chart, fileText, calendar, calendarAdd
     // Settings
@@ -25,9 +25,11 @@ enum Icon: CaseIterable {
         case .plus: return "plus"
         case .minus: return "minus"
         case .close: return "xmark"
+        case .closeFill: return "xmark.circle.fill"
         case .fullScreen: return "arrow.up.left.and.arrow.down.right"
         case .hourglass: return "hourglass"
-        case .play: return "play.fill"
+        case .play: return "play"
+        case .pause: return "pause"
         case .stop: return "stop.fill"
         case .swap: return "arrow.left.arrow.right"
         case .playCircle: return "play.circle"
