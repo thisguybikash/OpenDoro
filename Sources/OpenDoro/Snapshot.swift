@@ -183,6 +183,7 @@ enum Snapshot {
         }
         render(StatisticsView(c: c), "14-statistics", out, size: NSSize(width: 380, height: 1000))
         renderPills(out)
+        renderMenuBarStyles(out)
         render(GlowView(color: Color(nsColor: Theme.glowNS(for: .focus))).background(Color(white: 0.92)), "17-glow", out, size: NSSize(width: 900, height: 560))
         check(c.settings.menuBarIconStyle == .pill && c.settings.glowScreenEdgesOnCompletion, "pill timer and glow are on by default")
         check(Streaks.compute(days: c.records.filter { $0.completed && $0.phase == .focus }.map(\.endedAt)).current >= 30, "streak counts sample history")
@@ -215,6 +216,64 @@ enum Snapshot {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         renderView(host, name, dir)
+    }
+
+    /// Every menu bar style in every state, on a light and a dark menu bar, at 2×:
+    /// before Start, running at 15% and 65%, paused, and a coloured break.
+    private static func renderMenuBarStyles(_ dir: URL) {
+        let states: [(String, TimerState, Double, String, Bool)] = [
+            ("Ready", .pending, 0, "25:00", false), ("Running", .running, 0.15, "21:15", false),
+            ("Running", .running, 0.65, "08:45", false), ("Paused", .paused, 0.4, "15:00", false),
+            ("Break", .running, 0.4, "03:00", true)]
+        let col: CGFloat = 130, row: CGFloat = 30, left: CGFloat = 92
+        let w = left + col * CGFloat(states.count), h = row * CGFloat(MenuBarIconStyle.allCases.count) + 24
+        // A light menu bar above a dark one.
+        let sheet = NSImage(size: NSSize(width: w, height: h * 2), flipped: true) { _ in
+            for (panel, (bg, fg)) in [(NSColor(white: 0.96, alpha: 1), NSColor.black), (NSColor(white: 0.13, alpha: 1), NSColor.white)].enumerated() {
+                let oy = CGFloat(panel) * h
+                bg.setFill(); NSRect(x: 0, y: oy, width: w, height: h).fill()
+                for (j, st) in states.enumerated() {
+                    (st.0 as NSString).draw(at: NSPoint(x: left + CGFloat(j) * col + 4, y: oy + 4),
+                                           withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: fg.withAlphaComponent(0.5)])
+                }
+                for (i, style) in MenuBarIconStyle.allCases.enumerated() {
+                    let y = oy + 24 + CGFloat(i) * row
+                    (style.title as NSString).draw(at: NSPoint(x: 8, y: y + 7),
+                                                   withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: fg.withAlphaComponent(0.6)])
+                    for (j, st) in states.enumerated() {
+                        let tint: NSColor? = st.4 ? Theme.nsColor(for: .shortBreak) : nil
+                        let textTint: NSColor? = st.4 ? Theme.palette(.shortBreak).textNS : nil
+                        let look = StatusItemController.look(style: style, state: st.1, progress: st.2, time: st.3, label: nil, tint: tint, textTint: textTint)
+                        let title = NSMutableAttributedString(attributedString: look.title)
+                        if textTint == nil { title.addAttribute(.foregroundColor, value: fg, range: NSRange(location: 0, length: title.length)) }
+                        var x = left + CGFloat(j) * col + 4
+                        let draw = { (im: NSImage) in
+                            let shown = im.isTemplate ? im.tinted(fg) : im
+                            shown.draw(in: NSRect(x: x, y: y + (row - im.size.height) / 2, width: im.size.width, height: im.size.height),
+                                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                            x += im.size.width
+                        }
+                        let ts = title.size()
+                        if look.position == .imageTrailing {
+                            title.draw(at: NSPoint(x: x, y: y + (row - ts.height) / 2)); x += ts.width
+                            if let im = look.image { draw(im) }
+                        } else {
+                            if let im = look.image { draw(im) }
+                            title.draw(at: NSPoint(x: x, y: y + (row - ts.height) / 2))
+                        }
+                    }
+                }
+            }
+            return true
+        }
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * 2), pixelsHigh: Int(h * 4), bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = sheet.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        sheet.draw(in: NSRect(origin: .zero, size: sheet.size))
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("16b-menubar-styles.png"))
     }
 
     /// Menu-bar pills on light and dark bars: running, stopped, break.

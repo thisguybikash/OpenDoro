@@ -26,6 +26,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         render()
     }
 
+    /// The icon's own window in the menu bar (for the live check's pictures).
+    var buttonWindow: NSWindow? { item.button?.window }
+
     var buttonFrameOnScreen: NSRect? {
         guard let b = item.button, let w = b.window else { return nil }
         return w.convertToScreen(b.convert(b.bounds, to: nil))
@@ -95,78 +98,62 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         i.keyEquivalentModifierMask = flags
     }
 
+    /// Shows the icon in the chosen style.
     private func render() {
         guard let b = item.button else { return }
         let s = c.settings
-        let isBreak = c.phase.isBreak
-        let colored = s.menuBarColoring == .always || (s.menuBarColoring == .breaks && isBreak)
-        // Shapes (the pill, the ring) take the fill colour; text the text colour, which is lighter
-        // on a dark menu bar.
-        let tint: NSColor? = colored ? Theme.nsColor(for: c.phase) : nil
-        let textTint: NSColor? = colored ? Theme.palette(c.phase).textNS : nil
+        let colored = s.menuBarColoring == .always || (s.menuBarColoring == .breaks && c.phase.isBreak)
+        let started = c.state != .pending
+        let look = Self.look(style: s.menuBarIconStyle, state: c.state, progress: c.progress, time: formatTime(c.remaining),
+                             label: s.labelInMenuBarIcon && c.phase == .focus && started ? c.label : nil,
+                             tint: colored ? Theme.nsColor(for: c.phase) : nil,
+                             textTint: colored ? Theme.palette(c.phase).textNS : nil)
+        b.imagePosition = look.position
+        b.image = look.image
+        b.attributedTitle = look.title
         let time = formatTime(c.remaining)
-        let showTime = c.state != .pending
-        var text = showTime ? time : ""
-        if s.labelInMenuBarIcon, c.phase == .focus, showTime { text = "\(c.label) · \(time)" }
-        if c.state == .paused, showTime { text = "⏸ " + text }
-
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        b.imagePosition = s.menuBarIconStyle == .pill ? .imageTrailing : .imageLeading
-        switch s.menuBarIconStyle {
-        case .pill:
-            // Flow-style: just the time in a fixed-width capsule. Filled while running,
-            // outlined while stopped or waiting to start.
-            b.image = Self.pillImage(time: time, filled: c.state == .running, tint: tint)
-            let label = s.labelInMenuBarIcon && c.phase == .focus && showTime ? c.label + " " : ""
-            b.attributedTitle = attributed(label, NSFont.systemFont(ofSize: 13, weight: .medium), textTint)
-        case .default:
-            b.image = symbol(running: c.state == .running, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
-        case .classic:
-            b.image = showTime ? nil : symbol(running: c.state == .running, tint: tint)
-            b.attributedTitle = attributed(text, font, textTint)
-        case .solid:
-            b.image = solidImage(text.isEmpty ? formatTime(c.remaining) : text, font: font, tint: tint)
-            b.attributedTitle = NSAttributedString(string: "")
-        case .circular:
-            b.image = ringImage(progress: c.progress, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
-        case .progressBar:
-            b.image = barImage(progress: c.progress, tint: tint)
-            b.attributedTitle = attributed(text.isEmpty ? "" : " " + text, font, textTint)
-        }
-        b.toolTip = "OpenDoro — \(c.label)"
+        b.toolTip = started ? "OpenDoro — \(c.label), \(time) left" + (c.state == .paused ? " (paused)" : "") : "OpenDoro — \(c.label)"
     }
 
-    /// Capsule sized for the widest possible time, so the menu bar never shifts as digits change.
-    static func pillImage(time: String, filled: Bool, tint: NSColor?) -> NSImage {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        let widest = time.count > 5 ? "00:00:00" : "00:00"
-        let tw = ceil((widest as NSString).size(withAttributes: [.font: font]).width)
-        let size = NSSize(width: tw + 16, height: 17)
-        let img = NSImage(size: size, flipped: false) { r in
-            let base = tint ?? .black
-            let pill = NSBezierPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), xRadius: (r.height - 1.5) / 2, yRadius: (r.height - 1.5) / 2)
-            let ts = (time as NSString).size(withAttributes: [.font: font])
-            let origin = NSPoint(x: (r.width - ts.width) / 2, y: (r.height - ts.height) / 2)
-            if filled {
-                base.setFill(); pill.fill()
-                if tint == nil {
-                    // Template image: punch the digits out so they show the menu bar behind.
-                    NSGraphicsContext.current?.compositingOperation = .destinationOut
-                    (time as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: NSColor.black])
-                } else {
-                    (time as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: NSColor.white])
-                }
-            } else {
-                pill.lineWidth = 1.5
-                base.setStroke(); pill.stroke()
-                (time as NSString).draw(at: origin, withAttributes: [.font: font, .foregroundColor: base])
-            }
-            return true
+    /// What the icon shows in each style (see MenuBarArt): the ring fills as the session runs and
+    /// turns into two bars when paused; the time is in medium monospaced digits. Shapes take the
+    /// fill colour (`tint`); text the text colour, which is lighter on a dark menu bar.
+    static func look(style: MenuBarIconStyle, state: TimerState, progress: Double, time: String, label: String?,
+                     tint: NSColor?, textTint: NSColor?) -> (image: NSImage?, title: NSAttributedString, position: NSControl.ImagePosition) {
+        let running = state == .running, paused = state == .paused, started = state != .pending
+        let text = started ? ([label, time].compactMap { $0 }.joined(separator: " · ")) : ""
+        let mark = paused ? MenuBarArt.pause(tint: tint) : MenuBarArt.ring(progress: started ? progress : 0, tint: tint)
+        let font = MenuBarArt.timeFont, labelFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        func t(_ s: String, _ f: NSFont) -> NSAttributedString {
+            var a: [NSAttributedString.Key: Any] = [.font: f]
+            if let textTint { a[.foregroundColor] = textTint }
+            return NSAttributedString(string: s, attributes: a)
         }
-        img.isTemplate = tint == nil
-        return img
+        switch style {
+        case .pill:
+            // Just the time in a fixed-width capsule: filled while running, outlined otherwise.
+            return (MenuBarArt.pill(time: time, filled: running, tint: tint), t(label.map { $0 + " " } ?? "", labelFont), .imageTrailing)
+        case .default:
+            // The ring, and the time once a session has started.
+            return (mark, t(text.isEmpty ? "" : " " + text, font), .imageLeading)
+        case .classic:
+            // Just the time; the empty ring before Start, the bars when paused.
+            return (!started || paused ? mark : nil, t(started ? (paused ? " " : "") + text : "", font), .imageLeading)
+        case .solid:
+            // The time in a filled rounded rectangle; outlined while stopped.
+            return (MenuBarArt.solid(text: started ? text : time, filled: running, tint: tint), t("", font), .imageLeading)
+        case .circular:
+            // Only the ring (the time is in the tooltip): the quietest style.
+            return (mark, t(label.map { " " + $0 } ?? "", labelFont), .imageLeading)
+        case .progressBar:
+            // A small bar that fills, and the time; the bars when paused.
+            return (paused ? mark : MenuBarArt.bar(progress: started ? progress : 0, tint: tint), t(text.isEmpty ? "" : " " + text, font), .imageLeading)
+        }
+    }
+
+    /// The pill, for the snapshots.
+    static func pillImage(time: String, filled: Bool, tint: NSColor?) -> NSImage {
+        MenuBarArt.pill(time: time, filled: filled, tint: tint)
     }
 
     private func attributed(_ s: String, _ font: NSFont, _ tint: NSColor?) -> NSAttributedString {
@@ -175,61 +162,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return NSAttributedString(string: s, attributes: a)
     }
 
-    /// The hourglass, a touch heavier while the timer runs.
-    private func symbol(running: Bool, tint: NSColor?) -> NSImage? {
-        let img = Icon.hourglass.image(size: 16, weight: running ? 1.8 : 1.4).copy() as! NSImage
-        img.accessibilityDescription = "OpenDoro"
-        if let tint { return img.tinted(tint) }
-        img.isTemplate = true
-        return img
-    }
-
-    private func solidImage(_ text: String, font: NSFont, tint: NSColor?) -> NSImage {
-        let attrs: [NSAttributedString.Key: Any] = [.font: font]
-        let size = (text as NSString).size(withAttributes: attrs)
-        let w = ceil(size.width) + 12, h: CGFloat = 18
-        let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { r in
-            let path = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
-            (tint ?? .black).setFill()
-            path.fill()
-            if tint == nil {
-                // Template: punch the text out so it adapts to light/dark menu bars.
-                NSGraphicsContext.current?.compositingOperation = .destinationOut
-            }
-            (text as NSString).draw(at: NSPoint(x: 6, y: (h - size.height) / 2), withAttributes: [.font: font, .foregroundColor: tint == nil ? NSColor.black : NSColor.white])
-            return true
-        }
-        img.isTemplate = tint == nil
-        return img
-    }
-
-    private func ringImage(progress: Double, tint: NSColor?) -> NSImage {
-        let img = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
-            let c = NSPoint(x: r.midX, y: r.midY), radius: CGFloat = 6.5
-            let base = NSBezierPath(); base.appendArc(withCenter: c, radius: radius, startAngle: 0, endAngle: 360)
-            base.lineWidth = 2; (tint ?? .black).withAlphaComponent(0.3).setStroke(); base.stroke()
-            let arc = NSBezierPath()
-            arc.appendArc(withCenter: c, radius: radius, startAngle: 90, endAngle: 90 - 360 * CGFloat(progress), clockwise: true)
-            arc.lineWidth = 2; arc.lineCapStyle = .round; (tint ?? .black).setStroke(); arc.stroke()
-            return true
-        }
-        img.isTemplate = tint == nil
-        return img
-    }
-
-    private func barImage(progress: Double, tint: NSColor?) -> NSImage {
-        let img = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { r in
-            let track = NSRect(x: 1, y: r.midY - 2.5, width: r.width - 2, height: 5)
-            (tint ?? .black).withAlphaComponent(0.3).setFill()
-            NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
-            var fill = track; fill.size.width = max(5, track.width * CGFloat(progress))
-            (tint ?? .black).setFill()
-            NSBezierPath(roundedRect: fill, xRadius: 2.5, yRadius: 2.5).fill()
-            return true
-        }
-        img.isTemplate = tint == nil
-        return img
-    }
 }
 
 final class ClosureMenuItem: NSMenuItem {

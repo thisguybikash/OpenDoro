@@ -198,6 +198,34 @@ enum UICheck {
         check(c.state == .paused, "the round button pauses the timer")
         c.restartCycle()
         wm.hideMainWindow()
+
+        // The menu bar icon, in each style, as drawn in the real menu bar.
+        let style = c.settings.menuBarIconStyle
+        c.start()
+        await wait(1.2)
+        for st in MenuBarIconStyle.allCases {
+            c.settings.menuBarIconStyle = st
+            await wait(0.5)
+            check(shotMenuBar("menubar-\(st.rawValue)"), "the menu bar icon draws in the \(st.title) style")
+        }
+        c.settings.menuBarIconStyle = .default
+        c.toggle()
+        await wait(0.5)
+        check(c.state == .paused, "paused")
+        shotMenuBar("menubar-default-paused")
+        c.settings.menuBarIconStyle = style
+        c.restartCycle()
+    }
+
+    /// The menu bar icon's button, drawn as it is in the menu bar. (macOS 26 draws status items
+    /// itself, so their windows can't be pictured; the button draws the same image and title.)
+    @discardableResult
+    private static func shotMenuBar(_ name: String) -> Bool {
+        guard let b = wm.statusItem?.buttonWindow?.contentView, b.bounds.width > 4,
+              let rep = b.bitmapImageRepForCachingDisplay(in: b.bounds) else { return false }
+        b.cacheDisplay(in: b.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+        return rep.pixelsWide > 10
     }
 
     // MARK: Working the window
@@ -217,13 +245,8 @@ enum UICheck {
     @discardableResult
     private static func press(_ label: String) -> Bool {
         guard let w = window, let p = places[label] else { print("     (no place for \(label))"); return false }
-        if w.isVisible && !w.isKeyWindow {
-            // A real click brings the app forward first; a synthesized one can't, so do it here.
-            print("note brought the window forward before clicking \(label)")
-            NSApp.activate(ignoringOtherApps: true)
-            w.makeKeyAndOrderFront(nil)
-        }
-        click(NSPoint(x: p.x, y: w.frame.height - p.y), in: w)
+        let pt = NSPoint(x: p.x, y: w.frame.height - p.y)
+        afterFocus(w, "clicking \(label)") { click(pt, in: w) }
         return true
     }
 
@@ -247,8 +270,23 @@ enum UICheck {
         NSApp.postEvent(mouse(.leftMouseUp, NSPoint(x: p.x + d.x, y: p.y + d.y), w), atStart: false)
     }
 
+    /// Runs `send` once the window is key. A real click or key press brings the app forward
+    /// first; a synthesized one can't, so when something else has taken focus (you, working on
+    /// this Mac meanwhile), bring the window back and give macOS a moment before sending.
+    private static func afterFocus(_ w: NSWindow, _ what: String, _ send: @escaping () -> Void) {
+        guard w.isVisible, !w.isKeyWindow else { send(); return }
+        print("note brought the window forward before \(what)")
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { send() }
+    }
+
     private static func key(_ code: UInt16, chars: String = "\u{1b}", command: Bool = false) {
         guard let w = window else { return }
+        afterFocus(w, "pressing a key") { postKey(code, chars: chars, command: command, w) }
+    }
+
+    private static func postKey(_ code: UInt16, chars: String, command: Bool, _ w: NSWindow) {
         let ch = code == 53 ? "\u{1b}" : chars
         for t in [NSEvent.EventType.keyDown, .keyUp] {
             let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -263,11 +301,11 @@ enum UICheck {
     private typealias CaptureFn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
 
     /// The window as it's on screen, glass and all (an app may picture its own windows).
-    private static func capture() -> CGImage? {
-        guard let w = window, let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+    private static func capture(_ other: NSWindow? = nil) -> CGImage? {
+        guard let w = other ?? window, let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let f = unsafeBitCast(sym, to: CaptureFn.self)
         // .null rect = the window's bounds; option 8 = this window only; 1 = ignore its shadow.
-        return f(.null, 8, UInt32(w.windowNumber), 1)?.takeRetainedValue()
+        return f(.null, 8, UInt32(truncatingIfNeeded: w.windowNumber), 1)?.takeRetainedValue()
     }
 
     private static func hex(_ c: NSColor) -> String {

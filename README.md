@@ -90,7 +90,7 @@ runner and publishes the release. Mac runners can queue for a long time, so `rel
   - The timer in large digits with a Play/Pause button, laid out like Flow's, with Skip, Reset Cycle, Statistics, Settings and More along the top. During a break the window turns the break's colour.
   - Keep on top (on by default: it stays over other apps until you close it), and hide the window when the timer starts (on by default).
   - A full-screen break with a waves, gradient or solid background.
-- **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus Default, Classic, Solid, Circular and Progress bar icons; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
+- **Menu bar:** a fixed-width pill showing just the time (filled while running, outlined when stopped), plus a progress ring with the time (Default), the ring alone (Circular), the time alone (Classic), the time in a rounded rectangle (Solid) and a progress bar; coloured in the phase's colour (off, during breaks or always); the tag's name in the menu bar.
 - **Launch:** at login, show the window, reset the cycle, start the timer.
 - **Calendar sync:** completed sessions are added to a calendar you choose.
 - **Shortcuts:**
