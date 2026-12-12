@@ -86,6 +86,12 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - New README screenshots of the timer, a break, Statistics, Settings and the menu bar icon.
 
 ### Changed
+- **The timer matches Flow's more closely.** During a break the header's capsules are light Liquid
+  Glass with dark icons, a pale wash of the break's colour, and they shimmer as you press them; the
+  × is a translucent disc with the × cut out. The header icons are a little larger, and the digits
+  are 75 points (they were 84), so the window is 292 points tall, as Flow's is.
+- **"Short Break" is now "Break"** everywhere: the timer, the menu bar, Statistics, exports,
+  Calendar and Settings. The long break is still "Long Break".
 - **The notice when a session or break ends looks like Flow's:** OpenDoro's icon, "Session
   completed." or "Break completed.", and a motivational quote if quotes are on (for breaks too).
   It has no Start or Skip buttons any more; the timer carries on by itself or waits in the menu bar.

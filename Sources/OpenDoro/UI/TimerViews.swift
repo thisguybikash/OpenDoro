@@ -73,7 +73,8 @@ struct TimerCard: View {
         .fixedSize(horizontal: false, vertical: true)
         .reportsPageHeight()
         .foregroundStyle(onBreak ? Color.white : Color.primary)
-        // On the break's colour the glass and the secondary text are the light kind.
+        // On the break's colour the secondary text is the light kind. (The header's glass is
+        // light, as in Flow: see headerCapsule.)
         .environment(\.colorScheme, onBreak ? .dark : colorScheme)
         .onChange(of: route.opened) { chipFocused = true }
     }
@@ -90,8 +91,9 @@ struct TimerCard: View {
                 Image(systemName: Icon.closeFill.symbol)
                     .font(.system(size: 16))
                     .symbolRenderingMode(.palette)
+                    // On a break, as in Flow: a translucent white disc, the × cut out in the break's colour.
                     .foregroundStyle(onBreak ? tint : Color.white,
-                                     onBreak ? Color.white.opacity(0.85) : Color(nsColor: .tertiaryLabelColor))
+                                     onBreak ? Color.white.opacity(0.45) : Color(nsColor: .tertiaryLabelColor))
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }
@@ -105,14 +107,14 @@ struct TimerCard: View {
                 HeaderButton(icon: .reset, label: "Reset Cycle", help: "Reset Cycle (⌘R): back to the first session") { c.restartCycle() }
                     .disabled(!c.canRestartCycle)
             }
-            .headerCapsule()
+            .headerCapsule(onBreak: onBreak, scheme: colorScheme)
             HStack(spacing: 0) {
                 HeaderButton(icon: .chart, label: "Statistics", help: "Statistics (⌘2)") { route.go(.statistics) }
                 HeaderButton(icon: .settings, label: "Settings", help: "Settings (⌘,)") { route.go(.settings) }
                 HeaderButton(icon: .more, label: "More", help: "More") { moreAnchor.popUp(moreMenu) }
                     .background(MenuAnchorView(anchor: moreAnchor))
             }
-            .headerCapsule()
+            .headerCapsule(onBreak: onBreak, scheme: colorScheme)
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
@@ -163,15 +165,15 @@ struct TimerCard: View {
         }
     }
 
-    /// Large digits at the regular weight, as in Flow, that keep their width as they count.
-    /// Smaller with hours ("1:30:00"). The end time is in the tooltip.
+    /// Large digits at the regular weight, as in Flow (and at its size, 75 points), that keep
+    /// their width as they count. Smaller with hours ("1:30:00"). The end time is in the tooltip.
     private var timeText: some View {
         Text(formatTime(c.remaining))
-            .font(.system(size: c.remaining >= 3600 ? 64 : 84))
+            .font(.system(size: c.remaining >= 3600 ? 57 : 75))
             .monospacedDigit()
             .foregroundStyle(onBreak ? Color.white : Color.primary)
             .opacity(c.state == .paused ? 0.6 : 1)
-            .frame(height: 88)
+            .frame(height: 80)
             .help(endsAt)
     }
 
@@ -227,7 +229,7 @@ private struct HeaderButton: View {
 
     var body: some View {
         Button(action: action) {
-            IconView(icon, size: 20)
+            IconView(icon, size: 22)   // a little larger than the default, as Flow's are
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
@@ -239,8 +241,14 @@ private struct HeaderButton: View {
 }
 
 private extension View {
-    func headerCapsule() -> some View {
-        glassCapsule(tint: nil, fallbackFill: Color.primary.opacity(0.07), interactive: false)
+    /// Native Liquid Glass behind a group of header buttons, which shimmers as you press it. On a
+    /// break it's the light kind, as in Flow, with dark icons: on the break's colour it reads as a
+    /// pale wash of that colour. Otherwise it follows Light or Dark mode.
+    func headerCapsule(onBreak: Bool, scheme: ColorScheme) -> some View {
+        self
+            .foregroundStyle(onBreak ? Color.black.opacity(0.82) : Color.primary)
+            .glassCapsule(tint: nil, fallbackFill: Color.primary.opacity(0.07), interactive: true)
+            .environment(\.colorScheme, onBreak ? .light : scheme)
     }
 }
 

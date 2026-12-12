@@ -7,7 +7,7 @@ enum Phase: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .focus: return "Session"
-        case .shortBreak: return "Short Break"
+        case .shortBreak: return "Break"   // as in Flow: a break, or a long break
         case .longBreak: return "Long Break"
         }
     }

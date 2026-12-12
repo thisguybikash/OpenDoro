@@ -151,7 +151,7 @@ struct SettingsRoot: View {
     /// Both breaks in one pill, short then long: "5, 30 min".
     private var breakDuration: some View {
         PillMenuRow(title: "Break Duration", value: "\(c.durations.shortBreakMinutes), \(c.durations.longBreakMinutes) min") {
-            Section("Short Break") { picker(.shortBreak) }
+            Section("Break") { picker(.shortBreak) }
             Section("Long Break") { picker(.longBreak) }
             Divider()
             Button("Custom…") { nav.push(.customDurations) }
@@ -274,7 +274,7 @@ struct CustomDurationsPage: View {
         DetailPage(title: "Custom Durations", onBack: nav.back) {
             SettingsSection(footer: "Any length from 1 to 90 minutes.") {
                 stepper("Session", .focus)
-                stepper("Short Break", .shortBreak)
+                stepper("Break", .shortBreak)
                 stepper("Long Break", .longBreak)
             }
         }

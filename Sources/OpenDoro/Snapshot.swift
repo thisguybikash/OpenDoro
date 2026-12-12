@@ -58,7 +58,7 @@ enum Snapshot {
         wait(frozen + 0.8)
         let done = c.records.last
         check(done?.phase == .focus && done?.completed == true, "session completed and recorded")
-        check(done?.tagID == work.id && c.label == "Short Break", "the record keeps the session's tag; the break shows its name")
+        check(done?.tagID == work.id && c.label == "Break", "the record keeps the session's tag; the break shows its name")
         check((done?.focusedSeconds ?? 0) > 2.5 && (done?.focusedSeconds ?? 0) < 3.5, "stopped time excluded from focus time")
         check(c.phase == .shortBreak && c.state == .running, "short break auto-started")
         render(MainView(c: c, route: MainRoute()), "03-main-break", out, size: mainSize)

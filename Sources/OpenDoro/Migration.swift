@@ -57,7 +57,7 @@ extension EngineSelfTest {
         let rs = r.flatMap { try? enc.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "Report"
         check(!rs.contains("Report") && !rs.contains("title"), "records are saved without their title")
         let br = SessionRecord(phase: .shortBreak, tagID: work.id, startedAt: t0, endedAt: t0, plannedSeconds: 60, focusedSeconds: 60, completed: true)
-        check(r?.label(tag: work) == "Work" && r?.label(tag: nil) == "Session" && br.label(tag: work) == "Short Break",
+        check(r?.label(tag: work) == "Work" && r?.label(tag: nil) == "Session" && br.label(tag: work) == "Break",
               "history shows the tag, else Session; breaks show their name")
 
         // The rewrite removes presets.json and saves the rest; running it again changes nothing.
