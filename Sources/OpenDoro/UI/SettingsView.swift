@@ -97,7 +97,7 @@ struct SettingsRoot: View {
                 StandardRow(title: "Appearance", value: c.settings.appearance.title, icon: .sun) { nav.push(.appearance) }
                 StandardRow(title: "Ticking Sound", value: c.settings.enableTickingSound ? "On" : "Off", icon: .clock) { nav.push(.ticking) }
                 StandardRow(title: "Sync to Calendar", value: c.settings.syncWithCalendar ? "On" : "Off", icon: .calendar) { nav.push(.calendar) }
-                ToggleRow(title: "Commitment Mode", description: "You can't stop, skip or reset a running session.",
+                ToggleRow(title: "Commitment Mode", description: "You can't pause, skip or reset a running session.",
                           icon: .lock, isOn: $c.settings.enableCommitmentMode)
                 StandardRow(title: "Keyboard Shortcuts", value: c.settings.enableGlobalHotkeys ? "On" : "Off", icon: .keyboard) { nav.push(.shortcuts) }
             }

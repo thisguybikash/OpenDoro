@@ -109,3 +109,68 @@ extension View {
         }
     }
 }
+
+// MARK: - Hover and press
+
+/// A borderless button that answers the pointer as macOS's own toolbar and sidebar buttons do: a
+/// soft tint appears behind it while the pointer is over it, a little deeper while it's pressed,
+/// and none when it's disabled. The tint is the text colour at low opacity, so it suits light and
+/// dark glass alike. Use it for icon buttons, rows and chips that have no bezel of their own.
+struct HoverButtonStyle: ButtonStyle {
+    enum Shape { case circle, capsule, rounded(CGFloat) }
+    var shape: Shape = .circle
+    /// How far the tint sits inside the button's frame.
+    var inset: CGFloat = 0
+    /// Rows take a fainter tint than icon buttons, as list rows do in macOS.
+    var strength: Double = 1
+
+    func makeBody(configuration: Configuration) -> some View {
+        HoverButtonBody(configuration: configuration, shape: shape, inset: inset, strength: strength)
+    }
+}
+
+private struct HoverButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let shape: HoverButtonStyle.Shape
+    let inset: CGFloat
+    let strength: Double
+    @StateObject private var hover = Local(false)
+    @ObservedObject private var preview = HoverPreview.shared
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let amount = !isEnabled ? 0 : (configuration.isPressed ? 0.16 : (hover.value || HoverPreview.on ? 0.09 : 0)) * strength
+        configuration.label
+            .background(tint(Color.primary.opacity(amount)).padding(inset))
+            .contentShape(Rectangle())
+            .onHover { h in withAnimation(Motion.easeOut(0.14)) { hover.value = h } }
+            .animation(Motion.easeOut(0.1), value: configuration.isPressed)
+    }
+
+    @ViewBuilder private func tint(_ c: Color) -> some View {
+        switch shape {
+        case .circle: Circle().fill(c)
+        case .capsule: Capsule().fill(c)
+        case .rounded(let r): RoundedRectangle(cornerRadius: r, style: .continuous).fill(c)
+        }
+    }
+}
+
+/// For the live check's pictures: shows every hover tint as if the pointer were over it.
+@MainActor final class HoverPreview: ObservableObject {
+    static let shared = HoverPreview()
+    @Published var on = false
+    static var on: Bool {
+        get { shared.on }
+        set { shared.on = newValue }
+    }
+}
+
+extension ButtonStyle where Self == HoverButtonStyle {
+    /// An icon button: a round tint.
+    static var hoverCircle: HoverButtonStyle { HoverButtonStyle(shape: .circle, inset: 2) }
+    /// A tappable row in a grouped card: a faint rounded tint inset from the card's edges.
+    static var hoverRow: HoverButtonStyle { HoverButtonStyle(shape: .rounded(9), inset: 3, strength: 0.6) }
+    /// A text chip or link: a capsule tint.
+    static var hoverCapsule: HoverButtonStyle { HoverButtonStyle(shape: .capsule) }
+}

@@ -307,7 +307,7 @@ struct SessionsListPage: View {
                             }
                             .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hoverRow)
                     }
                 }
             }

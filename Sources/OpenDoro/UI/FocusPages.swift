@@ -140,7 +140,7 @@ struct TagsPage: View {
                         Spacer()
                         RowIconButton(icon: .chevronUp, help: "Move Up") { move(i, -1) }.disabled(i == 0)
                         RowIconButton(icon: .chevronDown, help: "Move Down") { move(i, 1) }.disabled(i == c.tags.count - 1)
-                        Button { nav.push(.tagEdit(t.id)) } label: { IconView(.chevronRight, size: 14) }.buttonStyle(.plain).foregroundStyle(.tertiary)
+                        Button { nav.push(.tagEdit(t.id)) } label: { IconView(.chevronRight, size: 14).frame(width: 26, height: 26) }.buttonStyle(.hoverCircle).foregroundStyle(.tertiary)
                     }
                     .padding(.horizontal, 12).frame(minHeight: 40)
                     .contentShape(Rectangle())

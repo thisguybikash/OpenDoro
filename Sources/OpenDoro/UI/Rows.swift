@@ -96,7 +96,7 @@ struct StandardRow: View {
             .frame(minHeight: 40)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hoverRow)
     }
 }
 
@@ -145,6 +145,8 @@ struct PillMenuRow<Items: View>: View {
 struct ValuePill: View {
     let text: String
     var dot: Color?? = nil
+    @StateObject private var hover = Local(false)
+    @ObservedObject private var preview = HoverPreview.shared
 
     var body: some View {
         HStack(spacing: 5) {
@@ -156,8 +158,10 @@ struct ValuePill: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(Capsule().fill(Theme.accent.opacity(0.14)))
+        // A little deeper while the pointer is over it, so it reads as something to click.
+        .background(Capsule().fill(Theme.accent.opacity(hover.value || HoverPreview.on ? 0.22 : 0.14)))
         .contentShape(Capsule())
+        .onHover { h in withAnimation(Motion.easeOut(0.14)) { hover.value = h } }
     }
 }
 

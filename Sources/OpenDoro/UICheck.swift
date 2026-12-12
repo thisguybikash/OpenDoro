@@ -118,6 +118,12 @@ enum UICheck {
             check(w.frame.maxY <= icon.minY && icon.minY - w.frame.maxY < 40, "just below the menu bar")
         }
         shot("01-timer")
+        // Every hover tint at once, to see them: the ×, the header's buttons and the tag.
+        HoverPreview.on = true
+        await wait(0.4)
+        shot("01-timer-hover")
+        HoverPreview.on = false
+        await wait(0.3)
         let top = w.frame.maxY
 
         // The header's buttons, clicked with the mouse (they sit where a title bar would be).
@@ -339,9 +345,23 @@ enum UICheck {
                   "a finished session's notice shows the app icon and what ended, with no buttons")
             check(quote ? !(n?.message.isEmpty ?? true) : (n?.message.isEmpty ?? false),
                   quote ? "with a quote when quotes are on" : "and nothing more when quotes are off")
-            if let p = Toast.panel, let img = capture(p) {
-                try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
-                    .write(to: dir.appendingPathComponent("\(name).png"))
+            await wait(0.5)
+            if let p = Toast.panel { saveBackdrop(p, name) }
+            if quote, Toast.panel != nil {
+                Toast.pointer(inside: true)
+                HoverPreview.on = true
+                await wait(0.5)
+                check(!Toast.leavesBySelf, "the notice stays while the pointer is over it")
+                if let p = Toast.panel { saveBackdrop(p, "\(name)-hover") }
+                HoverPreview.on = false
+                Toast.pointer(inside: false)
+                check(Toast.leavesBySelf, "and goes by itself once the pointer leaves")
+                wm.hideMainWindow()
+                Toast.openApp()
+                await wait(0.6)
+                check(Toast.panel == nil && (window?.isVisible ?? false) && MainRoute.shared.tab == .timer,
+                      "Open on the notice opens OpenDoro on the timer")
+                wm.hideMainWindow()
             }
             Toast.dismiss()
             await wait(0.3)
@@ -352,6 +372,20 @@ enum UICheck {
         c.settings.showMotivationalQuotes = quotes
         c.settings.allowNotifications = notes
         c.restartCycle()
+    }
+
+    /// A window as it looks on screen, with whatever is behind it (for glass), as a picture.
+    private static func saveBackdrop(_ win: NSWindow, _ name: String) {
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+              let screen = win.screen ?? NSScreen.main else { return }
+        let f = unsafeBitCast(sym, to: CaptureFn.self)
+        // Core Graphics measures from the top of the main screen.
+        let top = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+        let r = CGRect(x: win.frame.minX, y: top - win.frame.maxY, width: win.frame.width, height: win.frame.height)
+        // 4 | 8: this window and everything below it on screen; 1: no shadow framing.
+        guard let img = f(r, 12, UInt32(truncatingIfNeeded: win.windowNumber), 1)?.takeRetainedValue() else { return }
+        try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
+            .write(to: dir.appendingPathComponent("\(name).png"))
     }
 
     /// Frames side by side, scaled down, left to right in time.

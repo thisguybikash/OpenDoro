@@ -90,19 +90,7 @@ struct TimerCard: View {
     /// glass capsules as tall as a toolbar's: Skip and Reset Cycle, then Statistics, Settings and More.
     private var header: some View {
         HStack(spacing: 8) {
-            Button { WindowManager.shared.hideMainWindow() } label: {
-                Image(systemName: Icon.closeFill.symbol)
-                    .font(.system(size: 16))
-                    .symbolRenderingMode(.palette)
-                    // On a break, as in Flow: a translucent white disc, the × cut out in the break's colour.
-                    .foregroundStyle(onBreak ? tint : Color.white,
-                                     onBreak ? Color.white.opacity(0.45) : Color(nsColor: .tertiaryLabelColor))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help("Close (Esc)")
-            .accessibilityLabel("Close")
+            CloseButton(onBreak: onBreak, tint: tint)
             Spacer()
             HStack(spacing: 0) {
                 HeaderButton(icon: .chevronRight, label: "Skip", help: c.canSkip ? (onBreak ? "Skip break" : "Skip session") : "Commitment Mode is on") { c.skip() }
@@ -226,6 +214,49 @@ private struct RoundButtonStyle: ButtonStyle {
     }
 }
 
+/// The small × at the top left. Like a window's close button, it brightens while the pointer is
+/// over it and dims while pressed.
+private struct CloseButton: View {
+    let onBreak: Bool
+    let tint: Color
+
+    var body: some View {
+        Button { WindowManager.shared.hideMainWindow() } label: { EmptyView() }
+            .buttonStyle(Face(onBreak: onBreak, tint: tint))
+            .help("Close (Esc)")
+            .accessibilityLabel("Close")
+    }
+
+    private struct Face: ButtonStyle {
+        let onBreak: Bool
+        let tint: Color
+        func makeBody(configuration: Configuration) -> some View { Disc(pressed: configuration.isPressed, onBreak: onBreak, tint: tint) }
+    }
+
+    private struct Disc: View {
+        let pressed: Bool
+        let onBreak: Bool
+        let tint: Color
+        @StateObject private var hover = Local(false)
+        @ObservedObject private var preview = HoverPreview.shared
+        var body: some View {
+            let lit = hover.value || preview.on
+            Image(systemName: Icon.closeFill.symbol)
+                .font(.system(size: 16))
+                .symbolRenderingMode(.palette)
+                // On a break, as in Flow: a translucent white disc, the × cut out in the break's colour.
+                .foregroundStyle(onBreak ? tint : Color.white,
+                                 onBreak ? Color.white.opacity(lit ? 0.62 : 0.45)
+                                         : Color(nsColor: lit ? .secondaryLabelColor : .tertiaryLabelColor))
+                .opacity(pressed ? 0.7 : 1)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+                .onHover { h in withAnimation(Motion.easeOut(0.14)) { hover.value = h } }
+                .animation(Motion.easeOut(0.1), value: pressed)
+        }
+    }
+}
+
 /// An icon button in one of the timer's glass capsules.
 private struct HeaderButton: View {
     let icon: Icon
@@ -240,7 +271,8 @@ private struct HeaderButton: View {
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // Like a toolbar button: a round tint behind it on hover, deeper while pressed.
+        .buttonStyle(.hoverCircle)
         .opacity(isEnabled ? 1 : 0.35)
         .help(help)
         .accessibilityLabel(label)
@@ -317,7 +349,7 @@ struct SessionMenu: View {
 
     var body: some View {
         Button { anchor.popUp(Self.menu(c)) } label: { chip }
-            .buttonStyle(.plain)
+            .buttonStyle(.hoverCapsule)
             .background(MenuAnchorView(anchor: anchor))
             .fixedSize()
             .disabled(c.isLocked)
@@ -332,7 +364,8 @@ struct SessionMenu: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: 300)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
             .opacity(c.isLocked ? 0.6 : 1)
     }

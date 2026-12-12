@@ -86,6 +86,16 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - New README screenshots of the timer, a break, Statistics, Settings and the menu bar icon.
 
 ### Changed
+- **Buttons answer the pointer, as macOS's do.** The timer's header buttons show a round tint
+  while the pointer is over them and a deeper one while pressed, like toolbar buttons; the tag above
+  the time shows a capsule; rows that open a page show a faint rounded tint; value pills deepen; the
+  × brightens. Disabled buttons show none.
+- **The notice is drawn as a macOS notification:** a 344 × 58-point Liquid Glass card rounded like
+  the system's, OpenDoro's icon, the title in semibold with the quote below it in the same colour,
+  and "now" at the top right. While the pointer is over it, a close button shows over its corner
+  and an **Open** button (or the notice's own, such as Open Settings) takes the place of "now";
+  clicking the card opens OpenDoro too. It stays while you're reading it and goes a moment after
+  the pointer leaves. The pointer is followed even when OpenDoro isn't the app in front.
 - **Smoother motion throughout,** with one set of curves and durations (`Motion.swift`):
   - Moving between the timer, Statistics, Settings and their pages, the new page fades in with a
     16-point slide from the side it belongs to (from the right going in, the left coming back), the
@@ -111,8 +121,7 @@ colour during a break, and shows the time in large, calm digits. You can choose 
 - **The notice when a session or break ends looks like Flow's:** OpenDoro's icon, "Session
   completed." or "Break completed.", and a motivational quote if quotes are on (for breaks too).
   It has no Start or Skip buttons any more; the timer carries on by itself or waits in the menu bar.
-  It stays up for six seconds with a quote and four without, and a close button shows in its corner
-  while the pointer is over it, as on a macOS banner.
+  It stays up for six seconds with a quote and four without.
 - **The menu bar icon is redrawn.** **Default** (it was called Pill) is now Flow's design: the time
   in white 11.5-point digits on a 44 × 16-point capsule, a faint wash of the menu bar's own colour
   during a session and filled with the break's colour during a break; the time is dimmer before Start
