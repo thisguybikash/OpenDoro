@@ -127,6 +127,20 @@ struct CyclePosition: Codable, Equatable {
     func previous(cycle: Int) -> CyclePosition { CyclePosition(step: max(0, step - 1)) }
 }
 
+/// What OpenDoro does on screen as a session or break ends.
+enum CompletionCue {
+    /// The phase whose colour the screen edges glow in, or nil for no glow. The glow is in the
+    /// colour of what comes next, as the window and the menu bar turn to it: the break's colour
+    /// as a break begins, the session's as a break ends. (In the colour of what had ended, a break
+    /// glow came once the break was already over.) Something that ran out a while ago, while the
+    /// Mac slept or OpenDoro wasn't running, ends quietly: no glow out of the blue on waking.
+    static func glow(next: Phase, overdue: TimeInterval) -> Phase? {
+        overdue > lateAfter ? nil : next
+    }
+    /// Seconds past its end after which a session counts as having ended while you were away.
+    static let lateAfter: TimeInterval = 30
+}
+
 enum EngineSelfTest {
     static func run() -> Bool {
         var ok = true
@@ -195,6 +209,9 @@ enum EngineSelfTest {
 
         checkMigration(check, t0: t0)
         checkColors(check)
+        check(CompletionCue.glow(next: .shortBreak, overdue: 0.2) == .shortBreak, "a session's end glows in the break's colour")
+        check(CompletionCue.glow(next: .focus, overdue: 0.2) == .focus, "a break's end glows in the session's colour, not the break's")
+        check(CompletionCue.glow(next: .focus, overdue: 600) == nil, "a break that ended while the Mac slept doesn't glow on waking")
         return ok
     }
 }

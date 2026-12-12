@@ -234,6 +234,16 @@ final class TimerController: ObservableObject {
 
     // MARK: History
 
+    /// Moves a running session on by `seconds`, as if it had started that much earlier. Only for
+    /// the live check and the README screenshots (`--ui-check`, `--readme-shots`).
+    func fastForward(_ seconds: TimeInterval) {
+        guard var s = session, s.status == .running else { return }
+        s.startedAt.addTimeInterval(-seconds)
+        s.targetEndAt.addTimeInterval(-seconds)
+        s.effectiveEndAt.addTimeInterval(-seconds)
+        session = s
+    }
+
     func addRecord(_ r: SessionRecord) { records.append(r); records.sort { $0.startedAt < $1.startedAt } }
     func updateRecord(_ r: SessionRecord) { if let i = records.firstIndex(where: { $0.id == r.id }) { records[i] = r } }
     func deleteRecord(_ id: UUID) { records.removeAll { $0.id == id } }
@@ -282,25 +292,27 @@ final class TimerController: ObservableObject {
 
     private func complete() {
         let finished = phase
+        // How long ago it ran out: a while ago, the Mac was asleep or OpenDoro wasn't running.
+        let overdue = session.map { Date().timeIntervalSince($0.effectiveEndAt) } ?? 0
         endSession(completed: true)
         advance()
         let nextPhase = phase
         if finished == .focus {
             notify(title: "Session completed.", body: settings.showMotivationalQuotes ? Quotes.random() : "Take a break.",
-                   sound: settings.sessionCompleteSound, finished: finished, next: nextPhase)
+                   sound: settings.sessionCompleteSound, finished: finished, next: nextPhase, overdue: overdue)
             if durations.startBreakAutomatically { start() }
         } else {
             onBreakEnded?()
-            notify(title: "Break completed.", body: "Let's focus.", sound: settings.breakCompleteSound, finished: finished, next: nextPhase)
+            notify(title: "Break completed.", body: "Let's focus.", sound: settings.breakCompleteSound, finished: finished, next: nextPhase, overdue: overdue)
             if durations.startSessionsAutomatically { start() }
         }
     }
 
-    private func notify(title: String, body: String, sound: String, finished: Phase, next: Phase) {
-        Sounds.play(sound, volume: settings.notificationsVolume)
-        if settings.glowScreenEdgesOnCompletion {
-            // The colour of what just ended.
-            ScreenGlow.flash(color: Theme.glowNS(for: finished))
+    private func notify(title: String, body: String, sound: String, finished: Phase, next: Phase, overdue: TimeInterval) {
+        // Ended while you were away: just the notice, without a sound or glow out of the blue.
+        if overdue <= CompletionCue.lateAfter { Sounds.play(sound, volume: settings.notificationsVolume) }
+        if settings.glowScreenEdgesOnCompletion, let glow = CompletionCue.glow(next: next, overdue: overdue) {
+            ScreenGlow.flash(color: Theme.glowNS(for: glow))
         }
         guard settings.allowNotifications else { return }
         var actions: [Toast.Action] = []

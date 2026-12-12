@@ -57,7 +57,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     var statusItem: StatusItemController?
 
     private var main: NSWindow?
-    private var fullscreen: [NSWindow] = []
+    private(set) var fullscreen: [NSWindow] = []
     private var keyMonitor: Any?
     private var focusChipWhenKey = false
     /// Set while the app moves the window itself, so only a drag is remembered as your place for it.
@@ -257,7 +257,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
             w.level = .screenSaver
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: FullscreenBreakView(c: c))
+            // A break often starts while you're in another app, and macOS may not bring OpenDoro
+            // forward for it: the buttons must still work on the first click.
+            w.contentView = FirstClickHostingView(rootView: FullscreenBreakView(c: c))
             w.alphaValue = 0
             w.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.4; w.animator().alphaValue = 1 }

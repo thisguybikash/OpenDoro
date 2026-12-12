@@ -43,12 +43,18 @@ enum Toast {
         if let sound { NSSound(named: NSSound.Name(sound))?.play() }
         dismiss()
         let view = ToastView(content: content, close: { dismiss() })
-        let host = NSHostingView(rootView: view)
+        // The notice never brings OpenDoro forward (that would pull you out of your work), so its
+        // panel isn't focused when you click it. A click there must still press the button under
+        // it, so its view takes the first click; and the panel only takes key focus if a control
+        // needs it, so the app you're typing in keeps the keyboard.
+        let host = FirstClickHostingView(rootView: view)
         host.frame.size = host.fittingSize
-        let p = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
-                        styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        let p = ToastPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                           styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        p.becomesKeyOnlyIfNeeded = true
         p.isFloatingPanel = true
-        p.level = .statusBar
+        // Above the full-screen break (and the screen glow), which would otherwise cover it.
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         p.backgroundColor = .clear
         p.isOpaque = false
@@ -76,6 +82,11 @@ enum Toast {
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.15; p.animator().alphaValue = 0 },
                                             completionHandler: { p.orderOut(nil) })
     }
+}
+
+/// A borderless panel can't become key unless it says so; this one can, without activating the app.
+private final class ToastPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
 }
 
 private struct ToastView: View {

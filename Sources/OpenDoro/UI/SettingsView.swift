@@ -182,7 +182,7 @@ struct NotificationsPage: View {
                 ToggleRow(title: "Notifications", description: "Show a notice when a session or break ends.", isOn: $c.settings.allowNotifications)
                 ToggleRow(title: "Show Motivational Quotes", description: "A new quote in the notice after each session.",
                           isOn: $c.settings.showMotivationalQuotes)
-                ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends.",
+                ToggleRow(title: "Glow Screen Edges", description: "The edges of your screen glow briefly when a session or break ends, in the colour of what comes next.",
                           isOn: $c.settings.glowScreenEdgesOnCompletion)
             }
             SettingsSection(title: "Sounds") {
